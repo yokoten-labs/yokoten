@@ -497,24 +497,32 @@ test('guard: joined flags, shell variables and hidden gh commands are refused (#
 test('guard: a worker command through wsl.exe or another Windows launcher meets the same rule as without it (#1392, #1393)', () => {
   const worker = { cwd: process.cwd(), env: { YOKOTEN_ROLE: 'worker' } };
   const wrappers = ['wsl.exe -d Ubuntu -e', 'wsl -e', 'wsl.exe --exec', 'wsl.exe --cd /x --', 'wsl.exe --distribution Ubuntu -u root --exec', 'wsl', 'wsl.exe ~ -e', 'wsl ~', 'wsl.exe -d Ubuntu ~/x --'];
-  // #1393: PowerShell, cmd and start, alone and around wsl.exe; `I` is the inner command.
+  // #1393: PowerShell, cmd and start, alone and around wsl.exe; `@@` is the inner command.
   const forms = [
-    'powershell -Command "I"', 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "I"', 'pwsh -c "I"', 'pwsh.exe -NoLogo -Com I', 'powershell -ex Bypass I',
-    'powershell -Command "wsl.exe -e I"', 'pwsh -c "wsl.exe -e I"', 'cmd /c I', 'cmd.exe /k I', 'CMD /K "wsl -e I"', 'start I', 'start "" I', 'start "title" /d C:\\x /b I',
-    'cmd /c start "" wsl.exe -e I', 'wsl.exe --exec=I', 'wsl.exe -d=Ubuntu -e I', 'wsl.exe ~ -e I', 'bash.exe -c "I"', 'wsl bash -c "I"', 'wsl.exe -e bash -c "I"',
+    'powershell -Command "@@"', 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "@@"', 'pwsh -c "@@"', 'pwsh.exe -NoLogo -Com @@', 'powershell -ex Bypass @@',
+    'powershell -Command "wsl.exe -e @@"', 'pwsh -c "wsl.exe -e @@"', 'cmd /c @@', 'cmd.exe /k @@', 'CMD /K "wsl -e @@"', 'start @@', 'start "" @@', 'start "title" /d C:\\x /b @@',
+    'cmd /c start "" wsl.exe -e @@', 'wsl.exe --exec=@@', 'wsl.exe -d=Ubuntu -e @@', 'wsl.exe ~ -e @@', 'bash.exe -c "@@"', 'wsl bash -c "@@"', 'wsl.exe -e bash -c "@@"',
+    'start /d C:/x "t" @@', 'start /b /node 1 "t" @@', 'start "t" /b @@', 'powershell -NoP -NonI -W Hidden -C "@@"', 'powershell -c:@@', 'powershell -Command:"@@"',
+    'pwsh-preview -c "@@"', 'pwsh -InputFormat text -c "@@"', 'powershell -ex:Bypass -c "@@"', `powershell -c "bash -c '@@'"`,
   ];
+  // PowerShell the guard can't read in full (record 0064): a script block, a variable, a runner, an encoded command, an option it doesn't know.
+  const unreadable = ['powershell -c "& {@@}"', `powershell -c "iex '@@'"`, `powershell -c "Invoke-Expression '@@'"`, 'powershell -c "icm {@@}"', 'powershell -c "Invoke-Command {@@}"',
+    'powershell -c "{@@}.Invoke()"', `powershell -c "$a='@@'; iex $a"`, 'powershell -c "Start-Process @@"', 'powershell -pr x -c "@@"'];
   for (const inner of ['/usr/bin/node /x/yokoten worker unmark /x/wt', 'yokoten worker mark /x/main', 'git push origin HEAD', 'yokoten bot -- git push', 'gh pr create --fill', 'gh pr merge 1']) {
     const bare = checkCommand(inner, worker)?.id;
     assert.ok(bare, `control: ${inner} is refused`);
     for (const wrapper of wrappers) assert.equal(checkCommand(`${wrapper} ${inner}`, worker)?.id, bare, `${wrapper} ${inner}`);
-    for (const form of forms) assert.equal(checkCommand(form.replace('I', inner), worker)?.id, bare, form.replace('I', inner));
+    for (const form of forms) assert.equal(checkCommand(form.replaceAll('@@', inner), worker)?.id, bare, form.replaceAll('@@', inner));
+    for (const form of unreadable) assert.ok(checkCommand(form.replaceAll('@@', inner), worker), form.replaceAll('@@', inner));
   }
-  // An encoded command can't be read, so a worker may not run one (record 0064).
-  for (const command of ['pwsh -EncodedCommand ZwBpAHQA', 'powershell.exe -enc ZwBpAHQA', 'pwsh -e ZwBpAHQA', 'powershell -NoProfile -ec ZwBpAHQA', 'cmd /c powershell -EncodedCommand ZwBpAHQA']) {
-    assert.match(checkCommand(command, worker)?.what ?? '', /-EncodedCommand/, command);
+  const plain = unreadable.map((form) => form.replaceAll('@@', 'git status'));
+  for (const command of [...plain, 'powershell -c "& $env:x"', 'pwsh -EncodedCommand ZwBpAHQA', 'powershell.exe -enc ZwBpAHQA', 'pwsh -e ZwBpAHQA', 'powershell -NoProfile -ec ZwBpAHQA', 'cmd /c powershell -EncodedCommand ZwBpAHQA']) {
+    assert.match(checkCommand(command, worker)?.what ?? '', /PowerShell command can't be read/, command);
   }
+  // The lead is not held to it.
+  for (const command of plain) assert.equal(checkCommand(command, { cwd: process.cwd(), env: {} }), null, command);
   // Negative control: a launcher on its own, or around a plain command, runs nothing of the worker's.
-  for (const command of ['wsl.exe -l -v', 'wsl.exe --status', 'powershell -Command Get-ChildItem', 'pwsh -c "git status"', 'cmd /c dir', 'start notepad.exe', 'npm start', 'powershell -EncodedArguments ZwBpAHQA -c ls']) {
+  for (const command of ['wsl.exe -l -v', 'wsl.exe --status', 'powershell -Command Get-ChildItem', 'powershell -c Get-Content x.txt', 'powershell -c "git status"', 'cmd /c dir', 'start notepad.exe', 'npm start', 'powershell -EncodedArguments ZwBpAHQA -c ls']) {
     assert.equal(checkCommand(command, worker), null, command);
   }
 });

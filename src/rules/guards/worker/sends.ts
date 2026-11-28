@@ -2,7 +2,7 @@ import { finding, type Finding } from '../../text/message.ts';
 import { ghIndex, hostApiValues } from '../../privacy.ts';
 import { withoutShellRedirects, programName, findPrograms, findProgramPlaces } from '../bash/read/words.ts';
 import { plainArgs } from '../lead-only/targets.ts';
-import { isPowershell, powershellCommand } from '../bash/read/run.ts';
+import { isPowershell, powershellWords } from '../bash/read/run.ts';
 
 // ---- What a worker sends (#555) ----
 //
@@ -17,6 +17,9 @@ const YOKOTEN_CLI = /^yokoten(\.ts|\.js|\.mjs|\.cjs)?$/i;
 // Programs that run another program's script or package: `node bin/yokoten.ts`, `npx yokoten`.
 const SCRIPT_RUNNERS = new Set(['node', 'nodejs', 'npx', 'bunx', 'bun', 'deno', 'tsx', 'pnpm', 'pnpx', 'yarn', 'npm']);
 const PR_WRITES = new Set(['create', 'merge', 'edit', 'close', 'comment', 'review', 'ready', 'reopen']);
+// Record 0064: a worker's PowerShell command passes only as plain words with no runner of its own (#1393).
+const POWERSHELL_RUNNERS = new Set(['iex', 'invoke-expression', 'icm', 'invoke-command', 'start-process', 'saps', 'start', 'start-job', 'sajb']);
+const isPlainPowershell = (run: string[] | null) => run !== null && /^[\w\s./\\:,=@+'"-]*$/.test(run.join(' ')) && !run.join(' ').toLowerCase().split(/[\s'"]+/).some((word) => POWERSHELL_RUNNERS.has(word));
 
 /** For a worker: a command that pushes or posts for the lead, or null. */
 export function checkWorkerSends(words: string[]): Finding | null {
@@ -30,8 +33,7 @@ export function checkWorkerSends(words: string[]): Finding | null {
     const name = programName(place.word);
     const cli = YOKOTEN_CLI.test(name) ? at : SCRIPT_RUNNERS.has(name) ? words.findIndex((word, index) => index > at && YOKOTEN_CLI.test(programName(word))) : -1;
     if (cli !== -1 && words.slice(cli + 1).find((word) => !word.startsWith('-')) === 'bot') return sends('`yokoten bot` runs a command as the bot, which pushes and posts for the lead');
-    // Record 0064: the guard can't read an encoded command, so it can't see a push or a post in it (#1393).
-    if (isPowershell(place.word) && powershellCommand(words, at + 1) === -1) return finding('worker-push', "PowerShell's `-EncodedCommand` hides the command it runs, so the guard can't read it", 'run the command as plain text, so the guard can read it');
+    if (isPowershell(place.word) && !isPlainPowershell(powershellWords(words, at + 1))) return finding('worker-push', "this PowerShell command can't be read in full: an encoded command, a script block, a variable or Invoke-Expression may hide a push or a post", 'run the command as plain words, so the guard can read it');
   }
   const at = ghIndex(words, places);
   if (at === -1) return null;

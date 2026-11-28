@@ -48,27 +48,34 @@ const CMD_SWITCH = /^\/\/?[a-z](?::\S*)?$/i;
 
 // The command cmd or its `start` runs: the words after its switches; start's /d, /node,
 // /affinity and /machine take a value (#1393). cmd reads no `\` escapes, so each `\` is kept
-// for the shell reader that reads the string again.
+// for the shell reader that reads the string again. start's title (`start "" /b git push`) has
+// lost its quotes here, so start's words are read both with and without one title word.
 function cmdCommand(words: string[], index: number, isStart = false): string {
-  while (index < words.length && (isStart ? /^\/\/?[a-z]+$/i : CMD_SWITCH).test(words[index])) index += isStart && /^\/\/?(?:d|node|affinity|machine)$/i.test(words[index]) ? 2 : 1;
-  return words.slice(index).map((word) => word.replace(/\\/g, '\\\\')).join(' ');
+  const skip = (from: number) => {
+    while (from < words.length && (isStart ? /^\/\/?[a-z]+$/i : CMD_SWITCH).test(words[from])) from += isStart && /^\/\/?(?:d|node|affinity|machine)$/i.test(words[from]) ? 2 : 1;
+    return from;
+  };
+  const text = (from: number) => words.slice(from).map((word) => word.replace(/\\/g, '\\\\')).join(' ');
+  return isStart ? `${text(skip(index))}\n${text(skip(skip(index) + 1))}` : text(skip(index));
 }
-// `start "" /b git push`: the title has lost its quotes here, so the words are read both with and without the first one.
 const isStart = (word: string) => /^start$/i.test(programName(word));
 
-// PowerShell runs the words after `-Command` (`-c`, `/command`, any start of the name), or
+// PowerShell runs the words after `-Command` (`-c`, `/command`, `-c:x`, any start of the name), or
 // after its options. Each option that takes a value, as its shortest form and its full name.
-export const isPowershell = (word: string) => /^(?:pwsh|powershell)(?:\.exe)?$/i.test(base(word));
+export const isPowershell = (word: string) => /^(?:pwsh(?:-preview)?|powershell)(?:\.exe)?$/i.test(base(word));
 const POWERSHELL_VALUES = [['ex', 'executionpolicy'], ['ep', 'ep'], ['w', 'windowstyle'], ['wo', 'workingdirectory'], ['wd', 'wd'], ['con', 'configurationname'], ['cu', 'custompipename'], ['inp', 'inputformat'], ['if', 'if'], ['o', 'outputformat'], ['of', 'of'], ['v', 'version'], ['p', 'psconsolefile'], ['se', 'settingsfile'], ['ea', 'ea'], ['encodeda', 'encodedarguments']];
-/** The index of the first word PowerShell runs as its command, or -1 when `-EncodedCommand` hides it. */
-export function powershellCommand(words: string[], index: number): number {
+const POWERSHELL_OPTIONS = ['command', 'configurationname', 'custompipename', 'encodedarguments', 'encodedcommand', 'ec', 'executionpolicy', 'file', 'help', 'interactive', 'login', 'mta', 'noexit', 'nologo', 'noninteractive', 'noprofileloadtime', 'sshservermode', 'sta', ...POWERSHELL_VALUES.map(([, full]) => full)];
+/** The words PowerShell runs as its command, or null when `-EncodedCommand` or an option the guard doesn't know hides them. */
+export function powershellWords(words: string[], index: number): string[] | null {
   for (; index < words.length; index++) {
-    const name = /^[-/]([a-z]+)(?::.*)?$/is.exec(words[index])?.[1].toLowerCase();
-    if (name === undefined || 'command'.startsWith(name)) return name === undefined ? index : index + 1;
-    if (name === 'e' || name === 'ec' || (name.length > 1 && 'encodedcommand'.startsWith(name))) return -1;
-    if (POWERSHELL_VALUES.some(([short, full]) => name.startsWith(short) && full.startsWith(name))) index++;
+    const option = /^[-/]([a-z]+)(?::(.*))?$/is.exec(words[index]);
+    if (!option) return words.slice(index);
+    const name = option[1].toLowerCase();
+    if ('command'.startsWith(name)) return option[2] ? [option[2], ...words.slice(index + 1)] : words.slice(index + 1);
+    if (name === 'e' || name === 'ec' || (name.length > 1 && 'encodedcommand'.startsWith(name)) || !POWERSHELL_OPTIONS.some((full) => full.startsWith(name))) return null;
+    if (option[2] === undefined && POWERSHELL_VALUES.some(([short, full]) => name.startsWith(short) && full.startsWith(name))) index++;
   }
-  return index;
+  return [];
 }
 
 /**
@@ -218,18 +225,11 @@ function printfText(args: string[]): string {
   let isSimple = true;
   for (let position = 0; position < format.length && isSimple; position++) {
     const next = format[position + 1] ?? '';
-    if (format[position] === '%' && (next === 's' || next === 'b')) {
-      conversions.push(next);
-      texts.push('');
-      position++;
-    } else if (format[position] === '%' && next === '%') {
-      texts[texts.length - 1] += '%';
-      position++;
-    } else if (format[position] === '%') isSimple = false;
-    else if (format[position] === '\\') {
-      texts[texts.length - 1] += printfEscape(next);
-      position++;
-    } else texts[texts.length - 1] += format[position];
+    if (format[position] === '%' && (next === 's' || next === 'b')) { conversions.push(next); texts.push(''); position++; }
+    else if (format[position] === '%' && next === '%') { texts[texts.length - 1] += '%'; position++; }
+    else if (format[position] === '%') isSimple = false;
+    else if (format[position] === '\\') { texts[texts.length - 1] += printfEscape(next); position++; }
+    else texts[texts.length - 1] += format[position];
   }
   const repeats = conversions.length === 0 ? 1 : Math.max(1, Math.ceil(values.length / conversions.length));
   if (!isSimple || (repeats - 1) * format.length > MAX_PRINTF_REPEATS) {
@@ -271,13 +271,11 @@ export function runString(words: string[], at: number): string {
   if (name === 'ssh') return words.slice(sshCommand(words, at + 1)).join(' ');
   if (name === 'flock') return flockCommand(words, at + 1);
   if (name === 'env') return envCommand(words, at + 1) ?? words.slice(at + 1).join(' ');
-  if (isCmd(words[at])) return cmdCommand(words, at + 1);
-  if (isStart(words[at])) return `${cmdCommand(words, at + 1, true)}\n${cmdCommand(words, at + 2, true)}`;
+  if (isCmd(words[at]) || isStart(words[at])) return cmdCommand(words, at + 1, isStart(words[at]));
   // `wsl.exe --exec=git push` joins the program to its option.
-  if (name === 'wsl') return words.slice(words.findIndex((word, index) => index > at && word.startsWith('--exec='))).join(' ').slice('--exec='.length);
-  // An encoded command hides what it runs: the worker rule refuses it (#1393).
-  const from = isPowershell(words[at]) ? powershellCommand(words, at + 1) : at + 1;
-  return from === -1 ? '' : words.slice(from).join(' ');
+  if (name === 'wsl') return words.slice(at + 1).join(' ').replace(/^(?:.*? )?--exec=/s, '');
+  // PowerShell words the guard can't place are all read; the worker rule refuses them (#1393).
+  return ((isPowershell(words[at]) && powershellWords(words, at + 1)) || words.slice(at + 1)).join(' ');
 }
 
 // The command `env -S` runs: its split string, then the words after it
