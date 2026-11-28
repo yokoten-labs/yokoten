@@ -46,3 +46,8 @@ the next review found the next gap.
 - A worker that needs PowerShell, even a harmless `Get-ChildItem`, asks the lead. Most work
   runs in bash, so the cost is small.
 - A worker on Windows runs git, gh and node from bash, where the guard reads them.
+- The refusal finds PowerShell where the guard finds a program. These still pass:
+  - a wrapper the guard does not know, such as `tmux new pwsh` or `gdb --args pwsh` (issue 1397);
+  - a copy or link under another name;
+  - a call from an interpreter, such as `python -c "os.system('pwsh')"`.
+  The last two hide `git push` the same way, so they are not new.

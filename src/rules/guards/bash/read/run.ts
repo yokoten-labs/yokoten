@@ -63,7 +63,7 @@ const isStart = (word: string) => /^start$/i.test(programName(word));
 // A worker does not start PowerShell (record 0064). For the lead's rules, PowerShell runs the
 // words after `-Command` (`-c`, `/command`, `-c:x`, any start of the name), or after its
 // options. Each option that takes a value, as its shortest form and its full name.
-export const isPowershell = (word: string) => /^(?:pwsh(?:-preview)?|powershell)(?:\.exe)?$/i.test(base(word));
+export const isPowershell = (word: string) => /^(?:pwsh(?:-preview)?|powershell(?:_ise)?)(?:\.exe)?$/i.test(base(word));
 const POWERSHELL_VALUES = [['ex', 'executionpolicy'], ['ep', 'ep'], ['w', 'windowstyle'], ['wo', 'workingdirectory'], ['wd', 'wd'], ['con', 'configurationname'], ['cu', 'custompipename'], ['inp', 'inputformat'], ['if', 'if'], ['o', 'outputformat'], ['of', 'of'], ['v', 'version'], ['p', 'psconsolefile'], ['se', 'settingsfile'], ['ea', 'ea'], ['encodeda', 'encodedarguments']];
 const POWERSHELL_OPTIONS = ['command', 'configurationname', 'custompipename', 'encodedarguments', 'encodedcommand', 'executionpolicy', 'file', 'help', 'interactive', 'login', 'mta', 'noexit', 'nologo', 'noninteractive', 'noprofileloadtime', 'sshservermode', 'sta', ...POWERSHELL_VALUES.map(([, full]) => full)];
 /** The words PowerShell runs as its command, or null after an option the guard doesn't know. */

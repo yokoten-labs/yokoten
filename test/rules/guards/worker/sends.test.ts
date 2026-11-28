@@ -506,7 +506,7 @@ test('guard: a worker command through wsl.exe or another Windows launcher meets 
   // PowerShell in any form (record 0064): its grammar hides what it runs, so a worker does not start it.
   const powershell = [
     'powershell -Command "@@"', 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "@@"', 'pwsh -c "@@"', 'pwsh.exe -NoLogo -Com @@', 'powershell -ex Bypass @@',
-    'powershell -NoP -NonI -W Hidden -C "@@"', 'powershell -c:@@', 'powershell -Command:"@@"', 'pwsh-preview -c "@@"', 'powershell -ex:Bypass -c "@@"', `powershell -c "bash -c '@@'"`,
+    'powershell -NoP -NonI -W Hidden -C "@@"', 'powershell -c:@@', 'powershell -Command:"@@"', 'pwsh-preview -c "@@"', 'powershell_ise.exe -Command "@@"','powershell -ex:Bypass -c "@@"', `powershell -c "bash -c '@@'"`,
     'powershell -Command "wsl.exe -e @@"', 'cmd /c powershell -c "@@"', 'start "" pwsh -c "@@"', 'wsl.exe -e pwsh -c "@@"', 'env pwsh -c "@@"',
     'powershell -c "& {@@}"', `powershell -c "iex '@@'"`, 'powershell -c "{@@}.Invoke()"', `powershell -c "$a='@@'; iex $a"`, 'powershell -pr x -c "@@"', 'echo "@@" | powershell -c -',
   ];
