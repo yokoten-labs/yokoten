@@ -59,5 +59,5 @@ through, or name the one command the owner runs to unlock it.
 - Each worker rule reads the program after `wsl.exe` (`-d`, `--cd`, `-u`, `-e`, `--exec`,
   `--`, and a lone `~`), as after `env` or `sudo`. So a worker can't run the unlock command
   through it.
-- The worker rules read through `powershell` and `pwsh` too, and refuse what they can't read
+- A worker does not start `powershell` or `pwsh` at all
   (record 0064, issue #1393).

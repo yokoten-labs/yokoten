@@ -60,19 +60,20 @@ function cmdCommand(words: string[], index: number, isStart = false): string {
 }
 const isStart = (word: string) => /^start$/i.test(programName(word));
 
-// PowerShell runs the words after `-Command` (`-c`, `/command`, `-c:x`, any start of the name), or
-// after its options. Each option that takes a value, as its shortest form and its full name.
+// A worker does not start PowerShell (record 0064). For the lead's rules, PowerShell runs the
+// words after `-Command` (`-c`, `/command`, `-c:x`, any start of the name), or after its
+// options. Each option that takes a value, as its shortest form and its full name.
 export const isPowershell = (word: string) => /^(?:pwsh(?:-preview)?|powershell)(?:\.exe)?$/i.test(base(word));
 const POWERSHELL_VALUES = [['ex', 'executionpolicy'], ['ep', 'ep'], ['w', 'windowstyle'], ['wo', 'workingdirectory'], ['wd', 'wd'], ['con', 'configurationname'], ['cu', 'custompipename'], ['inp', 'inputformat'], ['if', 'if'], ['o', 'outputformat'], ['of', 'of'], ['v', 'version'], ['p', 'psconsolefile'], ['se', 'settingsfile'], ['ea', 'ea'], ['encodeda', 'encodedarguments']];
-const POWERSHELL_OPTIONS = ['command', 'configurationname', 'custompipename', 'encodedarguments', 'encodedcommand', 'ec', 'executionpolicy', 'file', 'help', 'interactive', 'login', 'mta', 'noexit', 'nologo', 'noninteractive', 'noprofileloadtime', 'sshservermode', 'sta', ...POWERSHELL_VALUES.map(([, full]) => full)];
-/** The words PowerShell runs as its command, or null when `-EncodedCommand` or an option the guard doesn't know hides them. */
-export function powershellWords(words: string[], index: number): string[] | null {
+const POWERSHELL_OPTIONS = ['command', 'configurationname', 'custompipename', 'encodedarguments', 'encodedcommand', 'executionpolicy', 'file', 'help', 'interactive', 'login', 'mta', 'noexit', 'nologo', 'noninteractive', 'noprofileloadtime', 'sshservermode', 'sta', ...POWERSHELL_VALUES.map(([, full]) => full)];
+/** The words PowerShell runs as its command, or null after an option the guard doesn't know. */
+function powershellWords(words: string[], index: number): string[] | null {
   for (; index < words.length; index++) {
     const option = /^[-/]([a-z]+)(?::(.*))?$/is.exec(words[index]);
     if (!option) return words.slice(index);
     const name = option[1].toLowerCase();
     if ('command'.startsWith(name)) return option[2] ? [option[2], ...words.slice(index + 1)] : words.slice(index + 1);
-    if (name === 'e' || name === 'ec' || (name.length > 1 && 'encodedcommand'.startsWith(name)) || !POWERSHELL_OPTIONS.some((full) => full.startsWith(name))) return null;
+    if (!POWERSHELL_OPTIONS.some((full) => full.startsWith(name))) return null;
     if (option[2] === undefined && POWERSHELL_VALUES.some(([short, full]) => name.startsWith(short) && full.startsWith(name))) index++;
   }
   return [];
@@ -274,7 +275,7 @@ export function runString(words: string[], at: number): string {
   if (isCmd(words[at]) || isStart(words[at])) return cmdCommand(words, at + 1, isStart(words[at]));
   // `wsl.exe --exec=git push` joins the program to its option.
   if (name === 'wsl') return words.slice(at + 1).join(' ').replace(/^(?:.*? )?--exec=/s, '');
-  // PowerShell words the guard can't place are all read; the worker rule refuses them (#1393).
+  // PowerShell words the guard can't place are all read.
   return ((isPowershell(words[at]) && powershellWords(words, at + 1)) || words.slice(at + 1)).join(' ');
 }
 

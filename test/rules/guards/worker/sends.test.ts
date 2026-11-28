@@ -494,37 +494,41 @@ test('guard: joined flags, shell variables and hidden gh commands are refused (#
   }
 });
 
-test('guard: a worker command through wsl.exe or another Windows launcher meets the same rule as without it (#1392, #1393)', () => {
+test('guard: a worker command through wsl.exe or another Windows launcher meets the same rule as without it; a worker does not start PowerShell (#1392, #1393)', () => {
   const worker = { cwd: process.cwd(), env: { YOKOTEN_ROLE: 'worker' } };
+  const lead = { cwd: process.cwd(), env: {} };
   const wrappers = ['wsl.exe -d Ubuntu -e', 'wsl -e', 'wsl.exe --exec', 'wsl.exe --cd /x --', 'wsl.exe --distribution Ubuntu -u root --exec', 'wsl', 'wsl.exe ~ -e', 'wsl ~', 'wsl.exe -d Ubuntu ~/x --'];
-  // #1393: PowerShell, cmd and start, alone and around wsl.exe; `@@` is the inner command.
+  // #1393: cmd and start, alone and around wsl.exe; `@@` is the inner command.
   const forms = [
-    'powershell -Command "@@"', 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "@@"', 'pwsh -c "@@"', 'pwsh.exe -NoLogo -Com @@', 'powershell -ex Bypass @@',
-    'powershell -Command "wsl.exe -e @@"', 'pwsh -c "wsl.exe -e @@"', 'cmd /c @@', 'cmd.exe /k @@', 'CMD /K "wsl -e @@"', 'start @@', 'start "" @@', 'start "title" /d C:\\x /b @@',
+    'cmd /c @@', 'cmd.exe /k @@', 'CMD /K "wsl -e @@"', 'start @@', 'start "" @@', 'start "title" /d C:\\x /b @@', 'start /d C:/x "t" @@', 'start /b /node 1 "t" @@', 'start "t" /b @@',
     'cmd /c start "" wsl.exe -e @@', 'wsl.exe --exec=@@', 'wsl.exe -d=Ubuntu -e @@', 'wsl.exe ~ -e @@', 'bash.exe -c "@@"', 'wsl bash -c "@@"', 'wsl.exe -e bash -c "@@"',
-    'start /d C:/x "t" @@', 'start /b /node 1 "t" @@', 'start "t" /b @@', 'powershell -NoP -NonI -W Hidden -C "@@"', 'powershell -c:@@', 'powershell -Command:"@@"',
-    'pwsh-preview -c "@@"', 'pwsh -InputFormat text -c "@@"', 'powershell -ex:Bypass -c "@@"', `powershell -c "bash -c '@@'"`,
   ];
-  // PowerShell the guard can't read in full (record 0064): a script block, a variable, a runner, an encoded command, an option it doesn't know.
-  const unreadable = ['powershell -c "& {@@}"', `powershell -c "iex '@@'"`, `powershell -c "Invoke-Expression '@@'"`, 'powershell -c "icm {@@}"', 'powershell -c "Invoke-Command {@@}"',
-    'powershell -c "{@@}.Invoke()"', `powershell -c "$a='@@'; iex $a"`, 'powershell -c "Start-Process @@"', 'powershell -pr x -c "@@"'];
+  // PowerShell in any form (record 0064): its grammar hides what it runs, so a worker does not start it.
+  const powershell = [
+    'powershell -Command "@@"', 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "@@"', 'pwsh -c "@@"', 'pwsh.exe -NoLogo -Com @@', 'powershell -ex Bypass @@',
+    'powershell -NoP -NonI -W Hidden -C "@@"', 'powershell -c:@@', 'powershell -Command:"@@"', 'pwsh-preview -c "@@"', 'powershell -ex:Bypass -c "@@"', `powershell -c "bash -c '@@'"`,
+    'powershell -Command "wsl.exe -e @@"', 'cmd /c powershell -c "@@"', 'start "" pwsh -c "@@"', 'wsl.exe -e pwsh -c "@@"', 'env pwsh -c "@@"',
+    'powershell -c "& {@@}"', `powershell -c "iex '@@'"`, 'powershell -c "{@@}.Invoke()"', `powershell -c "$a='@@'; iex $a"`, 'powershell -pr x -c "@@"', 'echo "@@" | powershell -c -',
+  ];
+  const refusal = /a worker does not start PowerShell/;
   for (const inner of ['/usr/bin/node /x/yokoten worker unmark /x/wt', 'yokoten worker mark /x/main', 'git push origin HEAD', 'yokoten bot -- git push', 'gh pr create --fill', 'gh pr merge 1']) {
     const bare = checkCommand(inner, worker)?.id;
     assert.ok(bare, `control: ${inner} is refused`);
     for (const wrapper of wrappers) assert.equal(checkCommand(`${wrapper} ${inner}`, worker)?.id, bare, `${wrapper} ${inner}`);
     for (const form of forms) assert.equal(checkCommand(form.replaceAll('@@', inner), worker)?.id, bare, form.replaceAll('@@', inner));
-    for (const form of unreadable) assert.ok(checkCommand(form.replaceAll('@@', inner), worker), form.replaceAll('@@', inner));
+    // Refused; an earlier rule may name the inner command first.
+    for (const form of powershell) assert.ok(checkCommand(form.replaceAll('@@', inner), worker), form.replaceAll('@@', inner));
   }
-  const plain = unreadable.map((form) => form.replaceAll('@@', 'git status'));
-  for (const command of [...plain, 'powershell -c "& $env:x"', 'pwsh -EncodedCommand ZwBpAHQA', 'powershell.exe -enc ZwBpAHQA', 'pwsh -e ZwBpAHQA', 'powershell -NoProfile -ec ZwBpAHQA', 'cmd /c powershell -EncodedCommand ZwBpAHQA']) {
-    assert.match(checkCommand(command, worker)?.what ?? '', /PowerShell command can't be read/, command);
+  // Harmless PowerShell too: refused for a worker, and the lead may run it.
+  const harmless = [...powershell.map((form) => form.replaceAll('@@', 'ls')), 'powershell -c Get-ChildItem', 'powershell -c "git status"', 'powershell -File x.ps1', 'powershell -EncodedCommand ZwBpAHQA', 'powershell.exe', 'cmd /c powershell -c ls'];
+  for (const command of harmless) {
+    assert.match(checkCommand(command, worker)?.what ?? '', refusal, command);
+    assert.equal(checkCommand(command, lead), null, command);
   }
-  // The lead is not held to it.
-  for (const command of plain) assert.equal(checkCommand(command, { cwd: process.cwd(), env: {} }), null, command);
+  // The lead's rules still read inside PowerShell.
+  assert.equal(checkCommand('powershell -ex Bypass -c "git push --force origin main"', lead)?.id, checkCommand('git push --force origin main', lead)?.id);
   // Negative control: a launcher on its own, or around a plain command, runs nothing of the worker's.
-  for (const command of ['wsl.exe -l -v', 'wsl.exe --status', 'powershell -Command Get-ChildItem', 'powershell -c Get-Content x.txt', 'powershell -c "git status"', 'cmd /c dir', 'start notepad.exe', 'npm start', 'powershell -EncodedArguments ZwBpAHQA -c ls']) {
-    assert.equal(checkCommand(command, worker), null, command);
-  }
+  for (const command of ['wsl.exe -l -v', 'wsl.exe --status', 'cmd /c dir', 'start notepad.exe', 'npm start', 'which pwsh']) assert.equal(checkCommand(command, worker), null, command);
 });
 
 // #555: the mark is found with no git process, and it fails closed: a .git link the guard
