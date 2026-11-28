@@ -19,7 +19,7 @@ const SCRIPT_RUNNERS = new Set(['node', 'nodejs', 'npx', 'bunx', 'bun', 'deno', 
 const PR_WRITES = new Set(['create', 'merge', 'edit', 'close', 'comment', 'review', 'ready', 'reopen']);
 // Record 0064: a worker's PowerShell command passes only as plain words with no runner of its own (#1393).
 const POWERSHELL_RUNNERS = new Set(['iex', 'invoke-expression', 'icm', 'invoke-command', 'start-process', 'saps', 'start', 'start-job', 'sajb']);
-const isPlainPowershell = (run: string[] | null) => run !== null && /^[\w\s./\\:,=@+'"-]*$/.test(run.join(' ')) && !run.join(' ').toLowerCase().split(/[\s'"]+/).some((word) => POWERSHELL_RUNNERS.has(word));
+const isPlainPowershell = (run: string[] | null) => run !== null && /^[\w\s./:,=@+'"-]*$/.test(run.join(' ')) && !run.join(' ').toLowerCase().split(/[\s'"]+/).some((word) => POWERSHELL_RUNNERS.has(word));
 
 /** For a worker: a command that pushes or posts for the lead, or null. */
 export function checkWorkerSends(words: string[]): Finding | null {

@@ -23,7 +23,7 @@ and for PowerShell that is only plain words. PowerShell has its own grammar: scr
    name, with `-` or `/`. `start` runs the words after its switches and an optional title.
    `wsl.exe --exec=x` runs `x`.
 2. **For a worker, PowerShell passes only as plain words.** That is an allowlist of
-   characters: letters, digits, space, and `_ - . / \ : , = @ + ' "`. Its words may not
+   characters: letters, digits, space, and `_ - . / : , = @ + ' "`; a `\` path is refused too. Its words may not
    name a command that runs another: `iex`, `Invoke-Expression`, `icm`, `Invoke-Command`,
    `Start-Process`, `saps`, `start`, `Start-Job`, `sajb`. The command may not be encoded,
    and no option may be one the guard doesn't know. Anything else is refused as PowerShell
