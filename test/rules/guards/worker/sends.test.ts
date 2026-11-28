@@ -494,16 +494,29 @@ test('guard: joined flags, shell variables and hidden gh commands are refused (#
   }
 });
 
-test('guard: a worker command through wsl.exe meets the same rule as without it (#1392)', () => {
+test('guard: a worker command through wsl.exe or another Windows launcher meets the same rule as without it (#1392, #1393)', () => {
   const worker = { cwd: process.cwd(), env: { YOKOTEN_ROLE: 'worker' } };
   const wrappers = ['wsl.exe -d Ubuntu -e', 'wsl -e', 'wsl.exe --exec', 'wsl.exe --cd /x --', 'wsl.exe --distribution Ubuntu -u root --exec', 'wsl', 'wsl.exe ~ -e', 'wsl ~', 'wsl.exe -d Ubuntu ~/x --'];
+  // #1393: PowerShell, cmd and start, alone and around wsl.exe; `I` is the inner command.
+  const forms = [
+    'powershell -Command "I"', 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "I"', 'pwsh -c "I"', 'pwsh.exe -NoLogo -Com I', 'powershell -ex Bypass I',
+    'powershell -Command "wsl.exe -e I"', 'pwsh -c "wsl.exe -e I"', 'cmd /c I', 'cmd.exe /k I', 'CMD /K "wsl -e I"', 'start I', 'start "" I', 'start "title" /d C:\\x /b I',
+    'cmd /c start "" wsl.exe -e I', 'wsl.exe --exec=I', 'wsl.exe -d=Ubuntu -e I', 'wsl.exe ~ -e I', 'bash.exe -c "I"', 'wsl bash -c "I"', 'wsl.exe -e bash -c "I"',
+  ];
   for (const inner of ['/usr/bin/node /x/yokoten worker unmark /x/wt', 'yokoten worker mark /x/main', 'git push origin HEAD', 'yokoten bot -- git push', 'gh pr create --fill', 'gh pr merge 1']) {
     const bare = checkCommand(inner, worker)?.id;
     assert.ok(bare, `control: ${inner} is refused`);
     for (const wrapper of wrappers) assert.equal(checkCommand(`${wrapper} ${inner}`, worker)?.id, bare, `${wrapper} ${inner}`);
+    for (const form of forms) assert.equal(checkCommand(form.replace('I', inner), worker)?.id, bare, form.replace('I', inner));
   }
-  // Negative control: wsl.exe on its own runs nothing of the worker's.
-  for (const command of ['wsl.exe -l -v', 'wsl.exe --status']) assert.equal(checkCommand(command, worker), null, command);
+  // An encoded command can't be read, so a worker may not run one (record 0064).
+  for (const command of ['pwsh -EncodedCommand ZwBpAHQA', 'powershell.exe -enc ZwBpAHQA', 'pwsh -e ZwBpAHQA', 'powershell -NoProfile -ec ZwBpAHQA', 'cmd /c powershell -EncodedCommand ZwBpAHQA']) {
+    assert.match(checkCommand(command, worker)?.what ?? '', /-EncodedCommand/, command);
+  }
+  // Negative control: a launcher on its own, or around a plain command, runs nothing of the worker's.
+  for (const command of ['wsl.exe -l -v', 'wsl.exe --status', 'powershell -Command Get-ChildItem', 'pwsh -c "git status"', 'cmd /c dir', 'start notepad.exe', 'npm start', 'powershell -EncodedArguments ZwBpAHQA -c ls']) {
+    assert.equal(checkCommand(command, worker), null, command);
+  }
 });
 
 // #555: the mark is found with no git process, and it fails closed: a .git link the guard
