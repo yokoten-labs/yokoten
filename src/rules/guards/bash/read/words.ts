@@ -56,7 +56,7 @@ export function braceForms(pattern: string, depth: number): string[] {
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 export const base = (word: string) => word.slice(Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1);
-export const isGit = (word: string) => /(^|[/\\])git(\.exe)?$/.test(word);
+export const isGit = (word: string) => programName(word) === 'git';
 // Git options that take the next word as their value.
 export const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--config-env', '--git-dir', '--work-tree', '--namespace', '--attr-source']);
 // `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=x git commit` does
@@ -88,8 +88,6 @@ export function withoutShellRedirects(words: string[], from: number): string[] {
   return kept;
 }
 
-// `git config` options that take the next word as their value.
-
 // Whether a line may end the script, or hand it to a heredoc, before a later line runs.
 // `exit 1` and `|| exit $?` stop the commit, so they do not count.
 export function leaves(line: string): boolean {
@@ -97,9 +95,6 @@ export function leaves(line: string): boolean {
   const rest = line.replace(/\|\|\s*(?:exit|return)\s+\$\?/g, '').replace(/(?<![\w.-])(?:exit|return)\s+[1-9]\d*(?![\w$])/g, '');
   return /(?<![\w.-])(?:exec|exit|return)(?![\w.-])/.test(rest);
 }
-
-// The script's command lines, as the shell reads them: a \ before a line end joins the
-// lines, a quote stays open across lines, a comment is dropped, and a line after one that
 
 // ---- Where the command's paths are read (#1015) ----
 //
@@ -230,8 +225,22 @@ export function skipPrefix(words: string[], index: number, limit = words.length)
   return index;
 }
 
-/** A program's name: no folder and no .exe. */
-export const programName = (word: string) => base(word).replace(/\.exe$/i, '');
+/** A program's name as written: no folder and no .exe. For a rule that allows by name: `CD` is not the builtin `cd`. */
+export const exactName = (word: string) => base(word).replace(/\.exe$/i, '');
+/** The name in lower case, for a rule that refuses: Windows and macOS run a program in any case (#1396). */
+export const programName = (word: string) => exactName(word).toLowerCase();
+
+// The word that runs a program `isNamed` accepts, or -1: the program the command runs, else the word in lower
+// case, else in any case. So a folder or a user named `Git` before the real `git` never stands in for it.
+export function findNamedWord(words: string[], isNamed: (name: string) => boolean): number {
+  const isAny = (word: string) => isNamed(programName(word));
+  const first = words.findIndex(isAny);
+  if (first === words.findLastIndex(isAny)) return first;
+  const program = findProgramPlaces(words).find((place) => place.index >= 0 && isAny(place.word));
+  const exact = words.findIndex((word) => isNamed(exactName(word)));
+  return program?.index ?? (exact === -1 ? first : exact);
+}
+export const findGit = (words: string[]) => findNamedWord(words, (name) => name === 'git');
 
 // The string `env -S` splits into a command, from the option at `index`, or undefined.
 // A long option may be cut short, as getopt allows: `--split`, `--s`.

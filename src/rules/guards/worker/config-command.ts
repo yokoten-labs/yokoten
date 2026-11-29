@@ -6,7 +6,7 @@ import { type Env } from '../../config.ts';
 import { WORKER_MARK, protectedGitDirs, markFinding, FIND_WRITES } from './mark.ts';
 import { configFolder, configFinding, namesConfigFolder, withHomeRead, UNKNOWN_PART, ANY_PART } from './config.ts';
 import { GIT_PLAIN_OPTIONS, isLongOption, hasShortOption } from './box.ts';
-import { isAssignment, withoutShellRedirects, realPath, placedPath, FIND_ACTIONS, REDIRECT, programName, findPrograms, findProgramPlaces } from '../bash/read/words.ts';
+import { isAssignment, withoutShellRedirects, realPath, placedPath, FIND_ACTIONS, REDIRECT, exactName, findPrograms, findProgramPlaces } from '../bash/read/words.ts';
 import { withoutCmdSwitches } from '../bash/read/run.ts';
 import { writesFile } from '../bash/body.ts';
 import { plainArgs } from '../lead-only/targets.ts';
@@ -35,7 +35,7 @@ function namesHomeConfig(text: string, home: string | null): boolean {
 export function onlyReads(words: string[]): boolean {
   if (writesFile(words)) return false;
   for (const program of findPrograms(words)) {
-    const name = programName(program);
+    const name = exactName(program);
     if (!PLAIN_READERS.has(name)) return false;
     const args = words.slice(words.indexOf(program) + 1);
     if (name === 'find' && args.some((arg) => FIND_WRITES.test(arg) || FIND_ACTIONS.has(arg))) return false;
@@ -282,7 +282,7 @@ export function configReach(words: string[], { folder, home, forms }: { folder: 
     const at = words.indexOf(program, from);
     if (at === -1) continue;
     from = at + 1;
-    if (PLAIN_READERS.has(programName(program))) continue;
+    if (PLAIN_READERS.has(exactName(program))) continue;
     const args = withoutShellRedirects(words, at + 1);
     if (!RECURSES(args)) continue;
     for (const arg of plainArgs(args)) {

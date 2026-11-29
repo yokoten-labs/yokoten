@@ -5,7 +5,7 @@ import { type Env } from '../../config.ts';
 import { homeOf } from '../../privacy.ts';
 import { mayBeDotGit, PATH_BREAKS, MARK_WRITERS, RUNS_CODE, FIND_LEAD_OPTIONS, FIND_NAME_TESTS, WORKER_MARK, gitLinkAbove } from '../worker/mark.ts';
 import { withHomeRead } from '../worker/config.ts';
-import { withoutShellRedirects, isGit, GIT_VALUE_OPTIONS, placedPath, resolvedFrom, HEADS, LAUNCHERS, redirectLength, skipPrefix, programName, findPrograms, findProgramPlaces, FIND_ACTIONS, globMatches } from '../bash/read/words.ts';
+import { withoutShellRedirects, findGit, GIT_VALUE_OPTIONS, placedPath, resolvedFrom, HEADS, LAUNCHERS, redirectLength, skipPrefix, programName, exactName, findPrograms, findProgramPlaces, FIND_ACTIONS, globMatches } from '../bash/read/words.ts';
 import { readGit } from '../hooks/read.ts';
 import { plainArgs, WRITERS } from '../lead-only/targets.ts';
 import { spend, isShell, RUNNERS, runString } from '../bash/read/run.ts';
@@ -197,7 +197,7 @@ function isCheckoutPath(path: string, cwd: string | null): boolean {
 
 /** The git call's subcommand and arguments, and the folder it works in (null when unknown). */
 function readGitCall(words: string[], cwd: string | null): { sub: string; args: string[]; directory: string | null } | null {
-  const start = words.findIndex(isGit);
+  const start = findGit(words);
   if (start === -1) return null;
   let directory = cwd;
   let at = start + 1;
@@ -1307,7 +1307,7 @@ function shellRemoval(words: string[], index: number, depth: number): Removal {
     return result;
   }
   // A script with no removal and no substitution cannot touch `.git`.
-  if (!/[$`]/.test(script) && !/(?:^|[^A-Za-z0-9_])(rm|rmdir|unlink|shred)(?:$|[^A-Za-z0-9_])/.test(script)) return result;
+  if (!/[$`]/.test(script) && !/(?:^|[^A-Za-z0-9_])(rm|rmdir|unlink|shred)(?:$|[^A-Za-z0-9_])/i.test(script)) return result;
   try {
     for (const command of commandWords(script)) mergeRemoval(result, commandRemoval(command, depth + 1));
   } catch {
@@ -1372,7 +1372,7 @@ export function checkPipeToShell(command: string): Finding | null {
     let downloadUrl: string | undefined;
     for (const segment of segments) {
       const commands = commandWords(segment);
-      const programs = commands.flatMap(findPrograms).map(programName);
+      const programs = commands.flatMap(findPrograms).map(exactName); // shown as written; each match below folds case
       const shell = findPipeShell(programs, commands, segment) ?? findStdinRunner(commands) ?? findMakeStdin(commands);
       if (shell !== undefined && downloader !== undefined) {
         const download = downloadUrl === undefined ? 'a download' : `the download ${withoutCredentials(downloadUrl)}`;
@@ -1537,7 +1537,7 @@ function findStdinRunner(commands: string[][]): string | undefined {
       if (interpreterReadsStdin(words, place.index)) {
         const args = words.slice(place.index + 1);
         const stdin = args.some((arg) => arg === '-' || isStdinFile(arg)) ? ' -' : '';
-        return `${programName(place.word)}${stdin}`;
+        return `${exactName(place.word)}${stdin}`;
       }
     }
   }
@@ -1788,7 +1788,7 @@ function findShellRunner(words: string[]): string | undefined {
   let index = skipPrefix(words, 0);
   while (index < words.length) {
     if (HEADS.has(words[index])) return undefined;
-    const name = programName(words[index]);
+    const name = exactName(words[index]);
     const folded = name.toLowerCase();
     if (!Object.hasOwn(LAUNCHERS, folded)) return undefined;
     const launcher = LAUNCHERS[folded];

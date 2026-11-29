@@ -1,4 +1,4 @@
-import { KEYWORDS, HEADS, redirectLength, programName, findPrograms } from './words.ts';
+import { KEYWORDS, HEADS, redirectLength, exactName, findPrograms } from './words.ts';
 import { spend, runnerAt, xargsCommand, xargsInput } from './run.ts';
 import { commandWords, read, type Heredoc, type Group } from './read.ts';
 
@@ -211,7 +211,7 @@ export function readsCommands(words: string[]): boolean {
   let reads: boolean;
   // A program from a variable (`$line`) may be anything, so its input may run.
   if (program?.startsWith('$')) reads = true;
-  else if (program === undefined || !DATA_READERS.has(programName(program))) reads = runnerAt(words) !== -1;
+  else if (program === undefined || !DATA_READERS.has(exactName(program))) reads = runnerAt(words) !== -1;
   else {
     const at = words.indexOf(program);
     reads = runnerAt(withoutRedirects(at === -1 ? words : words.slice(0, at + 1))) !== -1;

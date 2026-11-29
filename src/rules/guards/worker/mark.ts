@@ -7,7 +7,7 @@ import { type Env } from '../../config.ts';
 import { configFolder, configFinding, namesConfigFolder, withHomeRead, configForms, configTargetRefusal, type ConfigContext } from './config.ts';
 import { listedWorker } from './list.ts';
 import { findSparesGitTree } from '../commands/lose-work.ts';
-import { isFolder, globMatches, isGit, GIT_VALUE_OPTIONS, withoutShellRedirects, realPath, FIND_ACTIONS, programName, findPrograms, findProgramPlaces, placedPath } from '../bash/read/words.ts';
+import { isFolder, globMatches, isGit, GIT_VALUE_OPTIONS, withoutShellRedirects, realPath, FIND_ACTIONS, programName, exactName, findPrograms, findProgramPlaces, placedPath } from '../bash/read/words.ts';
 import { gitRootAbove, gitParts, writeTargets, plainArgs, COPY_VALUES, WRITERS } from '../lead-only/targets.ts';
 
 // ---- The worker mark (#555) ----
@@ -280,7 +280,7 @@ const OUTSIDE_FIX = 'cd into your marked worktree first (`cd <worktree> && <comm
  */
 export function checkUnmarkedWork(words: string[], folder: string | null, env: Env = {}, from: string | null = folder): Finding | null {
   const places = findProgramPlaces(words);
-  if (places.every((place) => programName(place.word) === 'cd')) return null;
+  if (places.every((place) => exactName(place.word) === 'cd')) return null;
   const folders = [folder];
   for (const place of places) {
     if (isGit(place.word)) folders.push(gitParts(withoutShellRedirects(words, place.index + 1), folder).dir);

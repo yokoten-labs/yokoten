@@ -2,7 +2,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { isBotProgram, PIPE_READERS, type Risk } from '../../privacy.ts';
 import { type Env } from '../../config.ts';
 import { MOVERS } from '../commands/check.ts';
-import { base, unquotedRedirects, programName, placedPath } from './read/words.ts';
+import { base, unquotedRedirects, exactName, placedPath } from './read/words.ts';
 import { WRITE_REDIRECT } from '../lead-only/targets.ts';
 
 // ---- A body file the same command writes (#439) ----
@@ -397,7 +397,7 @@ export const QUOTED_TILDE = /[\\'"]~|~[\\'"]/;
 // searches CDPATH for one, and CDPATH may be set in the shell without being exported.
 // Any other command leaves the folder as it was.
 export function folderAfter(words: string[], folder: string | null, { env, isTildeQuoted, isCdPathSkipped = false }: { env: Env; isTildeQuoted: boolean; isCdPathSkipped?: boolean }): string | null {
-  const name = programName(words[0] ?? '');
+  const name = exactName(words[0] ?? ''); // the builtin moves the shell only as written
   if (name === 'popd') return null;
   if (name !== 'cd' && name !== 'pushd') return folder;
   const target = words.slice(1).find((word) => !/^-[LPe@]+$/.test(word));

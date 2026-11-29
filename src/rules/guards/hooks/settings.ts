@@ -51,14 +51,13 @@ export function checkHooksSettings(settings: string[], fromEnvironment: string[]
   return null;
 }
 
-
 export function checkHooksEnvironment(words: string[]): Finding | null {
   const lastGit = words.findLastIndex(isGit);
   let isPrefix = true; // every word before this one is an assignment, an option or an assigner
   for (const [index, word] of words.entries()) {
     const variable = /^GIT_CONFIG_(KEY_(\d+)|PARAMETERS)(\+?)=(.*)$/is.exec(word);
     const wasPrefix = isPrefix;
-    isPrefix = isPrefix && (isAssignment(word) || word.startsWith('-') || ASSIGNERS.has(base(word)));
+    isPrefix = isPrefix && (isAssignment(word) || word.startsWith('-') || ASSIGNERS.has(programName(word)));
     if (!variable) continue;
     if (!wasPrefix && lastGit <= index) continue;
     const [, name, number, adds, setting] = variable;
@@ -127,7 +126,7 @@ function settingsIn(words: string[]): Setting[] {
   let isPrefix = true; // every word before this one is an assignment, an option or an assigner
   for (const [index, word] of words.entries()) {
     const wasPrefix = isPrefix;
-    isPrefix = isPrefix && (isAssignment(word) || word.startsWith('-') || ASSIGNERS.has(base(word)));
+    isPrefix = isPrefix && (isAssignment(word) || word.startsWith('-') || ASSIGNERS.has(programName(word)));
     if (isAssignment(word)) {
       if (programAfter[index] !== -1) settings.push({ name: nameOf(word), program: programAfter[index] });
       else if (wasPrefix) settings.push({ name: nameOf(word), program: null });
@@ -215,7 +214,6 @@ function namesGitSetup(path: string): boolean {
       GIT_SETUP_FILE.test(form));
   });
 }
-
 
 export function checkGitSetupWrites(words: string[], { folder, from, env }: { folder: string | null; from: string | null; env: Env }): Finding | null {
   const known = new Map<string, string | null>();
@@ -408,12 +406,6 @@ function commandReachesCheck(words: string[]): boolean {
   return false;
 }
 
-/** Whether `word` is a shell that can run a script file, in any case (`Bash`, `rbash`, `mksh`). */
-function isScriptShell(word: string): boolean {
-  const name = programName(word).toLowerCase();
-  return isShell(name) || name === 'mksh' || name === 'rbash';
-}
-
 /**
  * Whether a shell's arguments hide the script (#739). `bash -c text` and `--command` are in
  * the command, so they are not hidden. A file operand, an input redirect (`< file`, not a
@@ -478,7 +470,7 @@ function shellHidesScript(words: string[]): boolean {
     const at = words.indexOf(program, from);
     if (at === -1) continue;
     from = at + 1;
-    if (isScriptShell(program) && shellOperandsHide(words.slice(at + 1))) return true;
+    if (isShell(program) && shellOperandsHide(words.slice(at + 1))) return true;
   }
   return false;
 }

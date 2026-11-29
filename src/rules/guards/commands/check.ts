@@ -8,7 +8,7 @@ import { markFinding, checkWorkerWrites, checkUnmarkedWork } from '../worker/mar
 import { checkWorkerBox, checkLeadWorktreeCd } from '../worker/box.ts';
 import { checkWorkerPointers, hostRunRemoval, hostSettingsWrite, hostAlias, hostHiddenCommand, hostWorkflowOff, hostApiPublishes } from '../worker/config-command.ts';
 import { sends, checkWorkerSends, checkWorkerUnmark, checkWorkerRoleClear } from '../worker/sends.ts';
-import { base, isGit, GIT_VALUE_OPTIONS, commandPlace, placedPath, resolvedFrom, unquotedRedirects, withoutShellRedirects, LAUNCHERS, programName, splitString, MAX_PROGRAMS, findPrograms, findProgramPlaces } from '../bash/read/words.ts';
+import { base, findGit, findNamedWord, exactName, GIT_VALUE_OPTIONS, commandPlace, placedPath, resolvedFrom, unquotedRedirects, withoutShellRedirects, LAUNCHERS, programName, splitString, MAX_PROGRAMS, findPrograms, findProgramPlaces } from '../bash/read/words.ts';
 import { aliasFinding, checkShellAlias, checkRemoveGit, deleteBranchFinding, findDeletedBranches, findPushedDeletes, findDeletedRef, tagToUpdate, isDefaultBranch, checkPipeToShell, checkGitLoseWork, isGitLongOption, checkDownloadRunner, findHardResetLoss, HARD_RESET_FIX, HARD_RESET_UNSURE, PLAIN_FOLDER } from './lose-work.ts';
 import { checkHooksSettings, checkHooksEnvironment, checkGitConfigEnvironment, checkGitSetupWrites, checkHomeSetting, checkWorkerRealHome } from '../hooks/settings.ts';
 import { CONFIG_READS, checkConfig, gitAnswers, readGit, setsFollowTags } from '../hooks/read.ts';
@@ -300,7 +300,7 @@ function movesRepo(words: string[]): boolean {
     if (moved === true) return true;
     readTo[name] = moved;
   }
-  return findPrograms(words).some((program) => MOVERS.has(programName(program)));
+  return findPrograms(words).some((program) => MOVERS.has(exactName(program)));
 }
 
 // `env -C dir`, `env --chdir=dir` (or cut short, `--ch`), `env -iC dir`, `sudo -D dir`,
@@ -481,7 +481,7 @@ function gitDirectoryOf(words: string[], start: number, from: string | null): { 
 // `isLaunched`: an `env -C` named `folder`, so a push reads its tags there, or is unknown (#1377).
 // `isAlone`: this git call is the whole command, so no other part changes the repo first (#1379).
 function checkGit(words: string[], { env, config, cwd, folder = cwd, isLaunched = false, rules, isAlone = false }: { env: Env; config?: Pick<Config, 'commands'>; cwd: string | null; folder?: string | null; isLaunched?: boolean; rules?: FileRules; isAlone?: boolean }): Finding | null {
-  const start = words.findIndex(isGit);
+  const start = findGit(words);
   if (start === -1) return null;
   const settings: string[] = [];
   const fromEnvironment: string[] = []; // --config-env name=VARIABLE
@@ -657,7 +657,8 @@ const RELEASE_SCRIPT = /(publish|release|deploy|ship|upload)/i;
 const RELEASE_TOOLS = new Set(['publish', 'semantic-release', 'release-it', 'np']);
 // A tool's name without a version: `semantic-release@latest` runs `semantic-release`, and
 // `release-it@1.2.3` runs `release-it` (#865).
-const toolName = (word: string) => base(word).replace(/\.(exe|cmd)$/i, '').replace(/@.*$/, '');
+const commandName = (word: string) => programName(word).replace(/\.cmd$/, '');
+const toolName = (word: string) => commandName(word).replace(/@.*$/, '');
 // The words a boolean flag reads as false. npm reads `--dry-run false` as dry-run off and
 // then publishes (#865).
 const FALSE_WORDS = new Set(['false', '0', 'no', 'off']);
@@ -697,7 +698,7 @@ function checkPublish(words: string[], env: Env): Finding | null {
   // script: `npm run release --help` still runs the release script.
   const help = words.includes('--help');
   const after = (names: string[]) => {
-    const i = words.findIndex((w) => names.includes(base(w).replace(/\.(exe|cmd)$/i, '')));
+    const i = findNamedWord(words, (name) => names.includes(name.replace(/\.cmd$/i, '')));
     return i === -1 ? [] : words.slice(i + 1);
   };
   // The words that start a tool after a package runner: `npx <tool>` runs it, and so does
@@ -759,7 +760,7 @@ function checkPublish(words: string[], env: Env): Finding | null {
   // patch` runs the inner one, and so does `npm x` or `pnpm dlx`.
   if (!help) {
     for (const [at, word] of words.entries()) {
-      if (!['npm', 'pnpm'].includes(base(word).replace(/\.(exe|cmd)$/i, ''))) continue;
+      if (!['npm', 'pnpm'].includes(commandName(word))) continue;
       const npm = words.slice(at + 1);
       // npm's own alias table runs `npm verison` as `npm version` (cmd-list.js), so the typo counts too.
       const version = Math.max(npmSubcommandAt(npm, 'version'), npmSubcommandAt(npm, 'verison'));
@@ -818,7 +819,7 @@ function checkPosted(
   // owner releases, not "use the bot" (#1104).
   if (leak && unreadPost(gh.args)) return checkPublish(words, env) ?? leak;
   if (leak || !titles) return leak;
-  const [title] = checkCommandTitle([words[at], ...gh.args], config ?? {});
+  const [title] = checkCommandTitle(['gh', ...gh.args], config ?? {}); // `words[at]` is gh in any case
   return title ?? null;
 }
 
@@ -859,7 +860,7 @@ function checkBlocked(words: string[], blockList: Record<string, string>): Findi
   if (programs.length > MAX_PROGRAMS && Object.keys(blockList).length > 0) {
     return finding('unreadable-command', `yokoten could not read this command: it runs more than ${MAX_PROGRAMS} programs`, 'split it into simpler commands, one per call');
   }
-  const name = programs.map(programName).find((program) => Object.hasOwn(blockList, program));
+  const name = programs.map(programName).map((program) => Object.keys(blockList).find((blocked) => blocked.toLowerCase() === program)).find((blocked) => blocked !== undefined);
   if (name === undefined) return null;
   const reason = blockList[name].trim().replace(/\.+$/, '');
   return finding('blocked-command', `\`${name}\` is blocked in this project`, 'use the project\'s own stack instead; yokoten.json "commands.block" lists what is blocked', { why: reason });

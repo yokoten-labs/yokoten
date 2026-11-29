@@ -31,7 +31,7 @@ export function withBudget<T>(size: number, read: () => T, fresh = false): T {
 
 // Every shell name, including the small ones a minimal image ships (#830): ash, mksh,
 // pdksh, yash, posh, oksh and rbash all run a script from a pipe.
-export const isShell = (word: string) => /^(?:ba|da|z|k|c|tc|fi|pw|a|mk|pdk|ya|po|ok|rba)?sh(?:\.exe)?$/.test(base(word));
+export const isShell = (word: string) => /^(?:ba|da|z|k|c|tc|fi|pw|a|mk|pdk|ya|po|ok|rba)?sh(?:\.exe)?$/i.test(base(word));
 // Programs that run a later word through a shell, beside the shells. A pattern means only
 // with that option: sudo and doas pass their words to a program unless given -s or -i,
 // and env unless given -S. xargs, nohup, time and the like run a program, not a shell
@@ -115,7 +115,7 @@ export function runnerAt(words: string[]): number {
 // `source /dev/stdin` and `. /dev/fd/3` run what comes in, as a shell does;
 // `source -- /dev/stdin`, `. //dev/stdin` and `. /proc/$$/fd/0` do too.
 function sourcesInput(words: string[], i: number): boolean {
-  if (words[i] !== 'source' && words[i] !== '.') return false;
+  if (words[i].toLowerCase() !== 'source' && words[i] !== '.') return false;
   const file = (words[i + 1] === '--' ? words[i + 2] : words[i + 1]) ?? '';
   return /^\/(?:dev\/(?:stdin|fd\/\d+)|proc\/[^/]+\/fd\/\d+)$/.test(file.replace(/\/{2,}/g, '/'));
 }
@@ -134,7 +134,7 @@ export function passesOn(words: string[]): boolean {
 // `source x` and `. x`: the shell runs the file, so a `<(...)` given to it is commands.
 export function isSource(words: string[]): boolean {
   const program = findPrograms(words)[0];
-  return program === 'source' || program === '.';
+  return program === '.' || program?.toLowerCase() === 'source';
 }
 
 // The command xargs runs, without what comes in (`xargs -0 git` gives `git`), or null when

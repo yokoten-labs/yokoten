@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import nodePath, { dirname, join, relative, resolve, sep } from 'node:path';
 import { loadConfig, type Env } from '../../config.ts';
-import { base, isGit, GIT_VALUE_OPTIONS, unquotedRedirects, readWords, withoutShellRedirects, realPath, REDIRECT, programName, findPrograms, commandPlace, placedPath, resolvedFrom } from '../bash/read/words.ts';
+import { base, isGit, findGit, GIT_VALUE_OPTIONS, unquotedRedirects, readWords, withoutShellRedirects, realPath, REDIRECT, programName, findPrograms, commandPlace, placedPath, resolvedFrom } from '../bash/read/words.ts';
 import { isHostPaths, pathsFor } from '../../../platform/paths.ts';
 import { type RuledRepo } from '../commands/check.ts';
 import { readGit, readText } from '../hooks/read.ts';
@@ -480,7 +480,7 @@ export function parseCommitOptions(args: string[]): CommitOptions {
  * what is staged, and with -a what is changed too.
  */
 export function commitTargets(words: string[], folder: string | null, rootOf: FileRules['rootOf'], env: Env): WriteTarget[] {
-  const start = words.findIndex(isGit);
+  const start = findGit(words);
   if (start === -1) return [];
   const { sub, args, dir } = gitParts(withoutShellRedirects(words, start + 1), folder);
   if (sub !== 'commit') return [];
