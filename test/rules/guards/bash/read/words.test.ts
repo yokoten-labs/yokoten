@@ -223,8 +223,39 @@ test('guard: a program is found by its name in any case, for a worker and the le
   for (const command of ['Python3 x.py', 'PYTHON.EXE x.py']) assert.ok(isBlockedByList(command), command);
   assert.ok(isBlockedByList('rscript x.R', { commands: { block: { Rscript: 'no R here' } } }), 'a list name in any case');
   assert.equal(findHeavyJob('NPM test'), 'npm test');
-  // A folder or a user named like a program does not stand in for the program after it.
+});
+
+// A word named like a program, before or after the program, never stands in for it: each one is read.
+test('guard: a decoy word named like a program hides nothing, for a worker and the lead (#1396)', () => {
+  const id = (command: string, env: Record<string, string>) => checkCommand(command, { cwd: process.cwd(), env })?.id ?? null;
+  // Each row: a command behind a launcher the guard does not know, then the same with a decoy word.
+  const rows: [string, string[]][] = [
+    ['foo GIT push --force', ['foo GIT push --force git', 'foo git GIT push --force', 'foo -u git GIT push --force', 'foo -C /x/Git git push --force', 'foo git -C GIT push --force']],
+    ['foo GIT push origin main', ['foo GIT push origin git']],
+    ['foo GIT config core.hooksPath x', ['foo GIT config core.hooksPath git']],
+    ['foo GIT reset --hard', ['foo GIT reset --hard git']],
+    ['foo GIT stash clear', ['foo -C git GIT stash clear']],
+    ['foo GIT credential fill', ['foo git GIT credential fill']],
+    ['foo GH release create v1', ['foo GH release create v1 gh', 'foo gh GH release create v1']],
+    ['foo NPM publish', ['foo NPM publish npm', 'foo npm x NPM publish']],
+    ['foo NPM run release', ['foo npm view x NPM run release']],
+    ['foo NPM version patch', ['foo NPM version patch npm']],
+    ['foo DOCKER push x', ['foo docker x DOCKER push x']],
+  ];
+  for (const env of [{}, { YOKOTEN_ROLE: 'worker' }] as Record<string, string>[]) {
+    for (const [plain, decoys] of rows) {
+      const expected = id(plain, env);
+      // A plain push is a worker's rule only.
+      if (plain !== 'foo GIT push origin main' || env.YOKOTEN_ROLE) assert.ok(expected, `positive control: ${plain}`);
+      for (const command of decoys) assert.equal(id(command, env) === null, expected === null, `${command} (${env.YOKOTEN_ROLE ?? 'lead'})`);
+    }
+  }
+  // The other direction: a folder or a user named like a program, before the program itself.
   for (const command of ['env -C /x/Git git push --force', 'GIT_DIR=/x/Git git push --force', 'sudo -u Git git push --force', 'GIT push --force origin git', 'env -C /x/Npm npm version patch', 'ls /x/Security; security find-generic-password -w']) blocked(command);
+  blocked('sudo -R git GIT push --force');
+  // A command that plainly runs git reads its other `git` words as git's own.
+  for (const command of ['env -C /x/Git git status', 'GIT_DIR=/x/Git git status', 'git -C /x/git reset -q', 'git -C git status', 'git push git main', 'git log --grep git push --force', `git add ${'x/git '.repeat(2000)}`]) allowed(command);
+  assert.equal(checkCommand(`foo ${'git '.repeat(2000)}`, { cwd: process.cwd(), env: {} })?.id, 'unreadable-command', 'too many to read is refused, not passed');
 });
 
 test('guard: a rule that allows by name takes the name only as written (#1396)', () => {

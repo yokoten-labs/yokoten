@@ -5,7 +5,7 @@ import { type Env } from '../../config.ts';
 import { homeOf } from '../../privacy.ts';
 import { mayBeDotGit, PATH_BREAKS, MARK_WRITERS, RUNS_CODE, FIND_LEAD_OPTIONS, FIND_NAME_TESTS, WORKER_MARK, gitLinkAbove } from '../worker/mark.ts';
 import { withHomeRead } from '../worker/config.ts';
-import { withoutShellRedirects, findGit, GIT_VALUE_OPTIONS, placedPath, resolvedFrom, HEADS, LAUNCHERS, redirectLength, skipPrefix, programName, exactName, findPrograms, findProgramPlaces, FIND_ACTIONS, globMatches } from '../bash/read/words.ts';
+import { withoutShellRedirects, findGitWords, GIT_VALUE_OPTIONS, placedPath, resolvedFrom, HEADS, LAUNCHERS, redirectLength, skipPrefix, programName, exactName, findPrograms, findProgramPlaces, FIND_ACTIONS, globMatches } from '../bash/read/words.ts';
 import { readGit } from '../hooks/read.ts';
 import { plainArgs, WRITERS } from '../lead-only/targets.ts';
 import { spend, isShell, RUNNERS, runString } from '../bash/read/run.ts';
@@ -196,9 +196,7 @@ function isCheckoutPath(path: string, cwd: string | null): boolean {
 }
 
 /** The git call's subcommand and arguments, and the folder it works in (null when unknown). */
-function readGitCall(words: string[], cwd: string | null): { sub: string; args: string[]; directory: string | null } | null {
-  const start = findGit(words);
-  if (start === -1) return null;
+function readGitCall(words: string[], start: number, cwd: string | null): { sub: string; args: string[]; directory: string | null } | null {
   let directory = cwd;
   let at = start + 1;
   while (at < words.length && words[at].startsWith('-')) {
@@ -211,8 +209,9 @@ function readGitCall(words: string[], cwd: string | null): { sub: string; args: 
 }
 
 /** The ways a git call throws away work or history that exists in one place only (#828). */
-export function checkGitLoseWork(words: string[], cwd: string | null, env: Env): Finding | null {
-  const call = readGitCall(words, cwd);
+export const checkGitLoseWork = (words: string[], cwd: string | null, env: Env): Finding | null =>
+  findGitWords(words).reduce<Finding | null>((found, start) => found ?? checkGitCall(readGitCall(words, start, cwd), env), null);
+function checkGitCall(call: ReturnType<typeof readGitCall>, env: Env): Finding | null {
   if (call === null) return null;
   const { sub, args, directory } = call;
   // A plain word, in order, after the options. A path is not an option.

@@ -230,17 +230,16 @@ export const exactName = (word: string) => base(word).replace(/\.exe$/i, '');
 /** The name in lower case, for a rule that refuses: Windows and macOS run a program in any case (#1396). */
 export const programName = (word: string) => exactName(word).toLowerCase();
 
-// The word that runs a program `isNamed` accepts, or -1: the program the command runs, else the word in lower
-// case, else in any case. So a folder or a user named `Git` before the real `git` never stands in for it.
-export function findNamedWord(words: string[], isNamed: (name: string) => boolean): number {
-  const isAny = (word: string) => isNamed(programName(word));
-  const first = words.findIndex(isAny);
-  if (first === words.findLastIndex(isAny)) return first;
-  const program = findProgramPlaces(words).find((place) => place.index >= 0 && isAny(place.word));
-  const exact = words.findIndex((word) => isNamed(exactName(word)));
-  return program?.index ?? (exact === -1 ? first : exact);
+// The words a git rule reads from. A command that plainly runs git has that one: the rest are git's own words.
+// Else every word that may be git, so no decoy named `git` hides one; `sudo -R git GIT push` is not plain.
+export function findGitWords(words: string[]): number[] {
+  const found = words.flatMap((word, at) => (isGit(word) ? [at] : []));
+  if (found.length < 2) return found;
+  const program = findProgramPlaces(words)[0]?.index ?? -1;
+  if (program >= 0 && isGit(words[program]) && !isGit(words[program + 1] ?? '')) return [program];
+  spend(found.length * words.length);
+  return found;
 }
-export const findGit = (words: string[]) => findNamedWord(words, (name) => name === 'git');
 
 // The string `env -S` splits into a command, from the option at `index`, or undefined.
 // A long option may be cut short, as getopt allows: `--split`, `--s`.

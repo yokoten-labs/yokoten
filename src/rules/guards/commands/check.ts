@@ -8,7 +8,7 @@ import { markFinding, checkWorkerWrites, checkUnmarkedWork } from '../worker/mar
 import { checkWorkerBox, checkLeadWorktreeCd } from '../worker/box.ts';
 import { checkWorkerPointers, hostRunRemoval, hostSettingsWrite, hostAlias, hostHiddenCommand, hostWorkflowOff, hostApiPublishes } from '../worker/config-command.ts';
 import { sends, checkWorkerSends, checkWorkerUnmark, checkWorkerRoleClear } from '../worker/sends.ts';
-import { base, findGit, findNamedWord, exactName, GIT_VALUE_OPTIONS, commandPlace, placedPath, resolvedFrom, unquotedRedirects, withoutShellRedirects, LAUNCHERS, programName, splitString, MAX_PROGRAMS, findPrograms, findProgramPlaces } from '../bash/read/words.ts';
+import { base, findGitWords, exactName, GIT_VALUE_OPTIONS, commandPlace, placedPath, resolvedFrom, unquotedRedirects, withoutShellRedirects, LAUNCHERS, programName, splitString, MAX_PROGRAMS, findPrograms, findProgramPlaces } from '../bash/read/words.ts';
 import { aliasFinding, checkShellAlias, checkRemoveGit, deleteBranchFinding, findDeletedBranches, findPushedDeletes, findDeletedRef, tagToUpdate, isDefaultBranch, checkPipeToShell, checkGitLoseWork, isGitLongOption, checkDownloadRunner, findHardResetLoss, HARD_RESET_FIX, HARD_RESET_UNSURE, PLAIN_FOLDER } from './lose-work.ts';
 import { checkHooksSettings, checkHooksEnvironment, checkGitConfigEnvironment, checkGitSetupWrites, checkHomeSetting, checkWorkerRealHome } from '../hooks/settings.ts';
 import { CONFIG_READS, checkConfig, gitAnswers, readGit, setsFollowTags } from '../hooks/read.ts';
@@ -16,7 +16,7 @@ import { heredocPost, plainBreak, writeRisk, withoutStdin, tildesPlain, isUnsure
 import { checkLeadOnlyWrites } from '../lead-only/writes.ts';
 import { guardSettingsWrite, workerSettingsRefusal } from '../lead-only/owner.ts';
 import { fileRules, plainArgs, type FileRules } from '../lead-only/targets.ts';
-import { withBudget } from '../bash/read/run.ts';
+import { spend, withBudget } from '../bash/read/run.ts';
 import { commandWords } from '../bash/read/read.ts';
 import { checkTokenUse } from './token.ts';
 import { checkCommitPrivacy } from './commit-privacy.ts';
@@ -480,9 +480,8 @@ function gitDirectoryOf(words: string[], start: number, from: string | null): { 
 // setting; a push still reads its tags from the folder the cd went to (#1015).
 // `isLaunched`: an `env -C` named `folder`, so a push reads its tags there, or is unknown (#1377).
 // `isAlone`: this git call is the whole command, so no other part changes the repo first (#1379).
-function checkGit(words: string[], { env, config, cwd, folder = cwd, isLaunched = false, rules, isAlone = false }: { env: Env; config?: Pick<Config, 'commands'>; cwd: string | null; folder?: string | null; isLaunched?: boolean; rules?: FileRules; isAlone?: boolean }): Finding | null {
-  const start = findGit(words);
-  if (start === -1) return null;
+const checkGit = (words: string[], options: Parameters<typeof checkGitAt>[2]) => findGitWords(words).reduce<Finding | null>((found, start) => found ?? checkGitAt(words, start, options), null);
+function checkGitAt(words: string[], start: number, { env, config, cwd, folder = cwd, isLaunched = false, rules, isAlone = false }: { env: Env; config?: Pick<Config, 'commands'>; cwd: string | null; folder?: string | null; isLaunched?: boolean; rules?: FileRules; isAlone?: boolean }): Finding | null {
   const settings: string[] = [];
   const fromEnvironment: string[] = []; // --config-env name=VARIABLE
   const here = gitDirectoryOf(words, start, cwd);
@@ -692,14 +691,17 @@ function npmSubcommandAt(args: string[], name: string): number {
   return -1;
 }
 
-function checkPublish(words: string[], env: Env): Finding | null {
+// Each word that may start a tool is read, so no decoy named like one, before or after it, hides it (#1396).
+function checkPublish(words: string[], env: Env, from = 0): Finding | null {
   if (env.YOKOTEN_RELEASE_APPROVAL) return null;
   // `--help` prints help instead of publishing for a direct tool. It does not save a
   // script: `npm run release --help` still runs the release script.
   const help = words.includes('--help');
+  let next = words.length; // where another reading starts: past the first word this one took
   const after = (names: string[]) => {
-    const i = findNamedWord(words, (name) => names.includes(name.replace(/\.cmd$/i, '')));
-    return i === -1 ? [] : words.slice(i + 1);
+    const at = words.findIndex((word, index) => index >= from && names.includes(commandName(word)));
+    if (at !== -1) next = Math.min(next, at + 1);
+    return at === -1 ? [] : words.slice(at + 1);
   };
   // The words that start a tool after a package runner: `npx <tool>` runs it, and so does
   // `npm exec <tool>` or `pnpm dlx <tool>`. `npm install <tool>` only installs it (#865).
@@ -758,7 +760,7 @@ function checkPublish(words: string[], env: Env): Finding | null {
   // as the subcommand counts: in `npm view yokoten version` it is a field (#1123, #1034).
   // Every npm or pnpm word starts a reading, not just the first: `npm exec -- npm version
   // patch` runs the inner one, and so does `npm x` or `pnpm dlx`.
-  if (!help) {
+  if (!help && !from) {
     for (const [at, word] of words.entries()) {
       if (!['npm', 'pnpm'].includes(commandName(word))) continue;
       const npm = words.slice(at + 1);
@@ -797,7 +799,9 @@ function checkPublish(words: string[], env: Env): Finding | null {
     const module = python.indexOf('-m');
     if (module !== -1 && python[module + 1] === 'twine' && python.slice(module + 2).includes('upload')) return release('this publishes a package');
   }
-  return null;
+  if (next === words.length) return null;
+  spend(words.length); // the first reading is the usual one; only a further one costs
+  return checkPublish(words, env, next);
 }
 
 // What a gh command posts (#391). The title of an issue or a pull request gets the title

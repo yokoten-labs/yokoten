@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import nodePath, { dirname, join, relative, resolve, sep } from 'node:path';
 import { loadConfig, type Env } from '../../config.ts';
-import { base, isGit, findGit, GIT_VALUE_OPTIONS, unquotedRedirects, readWords, withoutShellRedirects, realPath, REDIRECT, programName, findPrograms, commandPlace, placedPath, resolvedFrom } from '../bash/read/words.ts';
+import { base, isGit, findGitWords, GIT_VALUE_OPTIONS, unquotedRedirects, readWords, withoutShellRedirects, realPath, REDIRECT, programName, findPrograms, commandPlace, placedPath, resolvedFrom } from '../bash/read/words.ts';
 import { isHostPaths, pathsFor } from '../../../platform/paths.ts';
 import { type RuledRepo } from '../commands/check.ts';
 import { readGit, readText } from '../hooks/read.ts';
@@ -479,9 +479,9 @@ export function parseCommitOptions(args: string[]): CommitOptions {
  * The files a `git commit` commits, as full paths: its pathspecs when it names any, else
  * what is staged, and with -a what is changed too.
  */
-export function commitTargets(words: string[], folder: string | null, rootOf: FileRules['rootOf'], env: Env): WriteTarget[] {
-  const start = findGit(words);
-  if (start === -1) return [];
+export const commitTargets = (words: string[], folder: string | null, rootOf: FileRules['rootOf'], env: Env): WriteTarget[] =>
+  findGitWords(words).flatMap((start) => commitTargetsAt(words, start, folder, rootOf, env));
+function commitTargetsAt(words: string[], start: number, folder: string | null, rootOf: FileRules['rootOf'], env: Env): WriteTarget[] {
   const { sub, args, dir } = gitParts(withoutShellRedirects(words, start + 1), folder);
   if (sub !== 'commit') return [];
   const { named, isAll, isInclude } = parseCommitOptions(args);

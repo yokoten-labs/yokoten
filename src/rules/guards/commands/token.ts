@@ -1,6 +1,6 @@
 import { finding, type Finding } from '../../text/message.ts';
 import { hostTokenReveal } from '../worker/config-command.ts';
-import { findGit, GIT_VALUE_OPTIONS, withoutShellRedirects, programName } from '../bash/read/words.ts';
+import { findGitWords, GIT_VALUE_OPTIONS, withoutShellRedirects, programName } from '../bash/read/words.ts';
 import { plainArgs } from '../lead-only/targets.ts';
 
 // itself (#659, #668). No agent needs to see it, since gh and `yokoten bot` use it without
@@ -89,9 +89,8 @@ function checkCredentialStores(words: string[], names: string[]): Finding | null
 }
 
 /** git: a credential read, a credential helper set with `-c`, and any setting given to the bot's git. */
-function checkTokenGit(words: string[]): Finding | null {
-  const at = findGit(words);
-  if (at === -1) return null;
+const checkTokenGit = (words: string[]) => findGitWords(words).reduce<Finding | null>((found, at) => found ?? checkTokenGitAt(words, at), null);
+function checkTokenGitAt(words: string[], at: number): Finding | null {
   const args = withoutShellRedirects(words, at + 1);
   const keys = gitSettings(args);
   if (at === botAt(words) && keys.length) return shows(`\`-c ${keys[0]}\` on the bot's git can run a program where the bot's token is`, BOT_FIX);
