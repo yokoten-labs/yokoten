@@ -2,6 +2,7 @@ import { finding, type Finding } from '../../text/message.ts';
 import { ghIndex, hostApiValues } from '../../privacy.ts';
 import { withoutShellRedirects, programName, findPrograms, findProgramPlaces } from '../bash/read/words.ts';
 import { plainArgs } from '../lead-only/targets.ts';
+import { isPowershell } from '../bash/read/run.ts';
 
 // ---- What a worker sends (#555) ----
 //
@@ -29,6 +30,8 @@ export function checkWorkerSends(words: string[]): Finding | null {
     const name = programName(place.word);
     const cli = YOKOTEN_CLI.test(name) ? at : SCRIPT_RUNNERS.has(name) ? words.findIndex((word, index) => index > at && YOKOTEN_CLI.test(programName(word))) : -1;
     if (cli !== -1 && words.slice(cli + 1).find((word) => !word.startsWith('-')) === 'bot') return sends('`yokoten bot` runs a command as the bot, which pushes and posts for the lead');
+    // Record 0064: PowerShell's grammar hides what it runs, so a worker does not start it (#1393).
+    if (isPowershell(place.word)) return finding('worker-push', 'a worker does not start PowerShell: its grammar hides what it runs, so the guard could not see a push or a post', 'use bash, or ask the lead to run the PowerShell command');
   }
   const at = ghIndex(words, places);
   if (at === -1) return null;
@@ -105,10 +108,9 @@ function checkGhApi(args: string[]): Finding | null {
     else if (['-f', '-F', '--field', '--raw-field'].includes(word)) fields.push(args[++index] ?? '');
     else if (/^--(raw-)?field=/.test(word)) fields.push(word.slice(word.indexOf('=') + 1));
     else if (/^-[fF]./.test(word)) fields.push(word.slice(2));
-    else if (word === '--input' || word.startsWith('--input=')) {
-      fields.push('@');
-      if (word === '--input') index++;
-    } else if (hostApiValues().has(word)) index++;
+    else if (word === '--input') { fields.push('@'); index++; }
+    else if (word.startsWith('--input=')) fields.push('@');
+    else if (hostApiValues().has(word)) index++;
     else if (!word.startsWith('-') && endpoint === undefined) endpoint = word;
   }
   if (method !== undefined) return ['GET', 'HEAD'].includes(method.toUpperCase()) ? null : sends(`gh's \`api --method ${method}\` writes to the host`);

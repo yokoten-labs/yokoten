@@ -1,4 +1,4 @@
-import { base, LAUNCHERS, skipPrefix, programName, splitString, findPrograms } from './words.ts';
+import { base, LAUNCHERS, skipPrefix, programName, splitString, findPrograms, findProgramPlaces } from './words.ts';
 import { noteWork } from '../../../text/message.ts';
 
 // ---- The work budget ----
@@ -26,11 +26,7 @@ export function withBudget<T>(size: number, read: () => T, fresh = false): T {
   if (budget !== null && !fresh) return read();
   const outer = budget;
   budget = { left: BUDGET_PER_CHARACTER * size + BUDGET_BASE };
-  try {
-    return read();
-  } finally {
-    budget = outer;
-  }
+  try { return read(); } finally { budget = outer; }
 }
 
 // Every shell name, including the small ones a minimal image ships (#830): ash, mksh,
@@ -42,7 +38,7 @@ export const isShell = (word: string) => /^(?:ba|da|z|k|c|tc|fi|pw|a|mk|pdk|ya|p
 // string, so their words are already checked where they stand.
 export const RUNNERS: Record<string, RegExp | null> = {
   eval: null, ssh: null, su: null, runuser: null, watch: null, script: null, flock: null, parallel: null, tmux: null, screen: null,
-  sudo: /^(-[a-zA-Z]*[si]|--shell|--login)/, doas: /^-[a-zA-Z]*s/, env: /^(-[a-zA-Z]*S|--s)/,
+  sudo: /^(-[a-zA-Z]*[si]|--shell|--login)/, doas: /^-[a-zA-Z]*s/, env: /^(-[a-zA-Z]*S|--s)/, wsl: /^--exec=/,
 };
 
 // Windows' cmd runs the words after its switches (`cmd /c del x`, `cmd //c` from Git Bash,
@@ -50,11 +46,37 @@ export const RUNNERS: Record<string, RegExp | null> = {
 export const isCmd = (word: string) => /^cmd(?:\.exe)?$/i.test(base(word));
 const CMD_SWITCH = /^\/\/?[a-z](?::\S*)?$/i;
 
-// The command cmd runs: the words after its switches. cmd reads no `\` escapes, so each `\`
-// is kept for the shell reader that reads the string again.
-function cmdCommand(words: string[], index: number): string {
-  while (index < words.length && CMD_SWITCH.test(words[index])) index++;
-  return words.slice(index).map((word) => word.replace(/\\/g, '\\\\')).join(' ');
+// The command cmd or its `start` runs: the words after its switches; start's /d, /node,
+// /affinity and /machine take a value (#1393). cmd reads no `\` escapes, so each `\` is kept
+// for the shell reader that reads the string again. start's title (`start "" /b git push`) has
+// lost its quotes here, so start's words are read both with and without one title word.
+function cmdCommand(words: string[], index: number, isStart = false): string {
+  const skip = (from: number) => {
+    while (from < words.length && (isStart ? /^\/\/?[a-z]+$/i : CMD_SWITCH).test(words[from])) from += isStart && /^\/\/?(?:d|node|affinity|machine)$/i.test(words[from]) ? 2 : 1;
+    return from;
+  };
+  const text = (from: number) => words.slice(from).map((word) => word.replace(/\\/g, '\\\\')).join(' ');
+  return isStart ? `${text(skip(index))}\n${text(skip(skip(index) + 1))}` : text(skip(index));
+}
+const isStart = (word: string) => /^start$/i.test(programName(word));
+
+// A worker does not start PowerShell (record 0064). For the lead's rules, PowerShell runs the
+// words after `-Command` (`-c`, `/command`, `-c:x`, any start of the name), or after its
+// options. Each option that takes a value, as its shortest form and its full name.
+export const isPowershell = (word: string) => /^(?:pwsh(?:-preview)?|powershell(?:_ise)?)(?:\.exe)?$/i.test(base(word));
+const POWERSHELL_VALUES = [['ex', 'executionpolicy'], ['ep', 'ep'], ['w', 'windowstyle'], ['wo', 'workingdirectory'], ['wd', 'wd'], ['con', 'configurationname'], ['cu', 'custompipename'], ['inp', 'inputformat'], ['if', 'if'], ['o', 'outputformat'], ['of', 'of'], ['v', 'version'], ['p', 'psconsolefile'], ['se', 'settingsfile'], ['ea', 'ea'], ['encodeda', 'encodedarguments']];
+const POWERSHELL_OPTIONS = ['command', 'configurationname', 'custompipename', 'encodedarguments', 'encodedcommand', 'executionpolicy', 'file', 'help', 'interactive', 'login', 'mta', 'noexit', 'nologo', 'noninteractive', 'noprofileloadtime', 'sshservermode', 'sta', ...POWERSHELL_VALUES.map(([, full]) => full)];
+/** The words PowerShell runs as its command, or null after an option the guard doesn't know. */
+function powershellWords(words: string[], index: number): string[] | null {
+  for (; index < words.length; index++) {
+    const option = /^[-/]([a-z]+)(?::(.*))?$/is.exec(words[index]);
+    if (!option) return words.slice(index);
+    const name = option[1].toLowerCase();
+    if ('command'.startsWith(name)) return option[2] ? [option[2], ...words.slice(index + 1)] : words.slice(index + 1);
+    if (!POWERSHELL_OPTIONS.some((full) => full.startsWith(name))) return null;
+    if (option[2] === undefined && POWERSHELL_VALUES.some(([short, full]) => name.startsWith(short) && full.startsWith(name))) index++;
+  }
+  return [];
 }
 
 /**
@@ -66,8 +88,7 @@ export function withoutCmdSwitches(words: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < words.length; i++) {
     out.push(words[i]);
-    if (!isCmd(words[i])) continue;
-    while (i + 1 < words.length && CMD_SWITCH.test(words[i + 1])) i++;
+    if (isCmd(words[i])) while (i + 1 < words.length && CMD_SWITCH.test(words[i + 1])) i++;
   }
   return out;
 }
@@ -81,9 +102,11 @@ export function runnerAt(words: string[]): number {
   spend(words.length);
   const later = new Set<string>(); // runners whose option stands after the current word
   let at = -1;
+  // `start` runs a program only where it is the program itself: `npm start x` runs no x.
+  const programs = words.some(isStart) ? new Set(findProgramPlaces(words).map((place) => place.index)) : null;
   for (let i = words.length - 1; i >= 0; i--) {
-    const name = base(words[i]);
-    if (isShell(words[i]) || isCmd(words[i]) || (Object.hasOwn(RUNNERS, name) && (RUNNERS[name] === null || later.has(name))) || sourcesInput(words, i)) at = i;
+    const name = programName(words[i]);
+    if (isShell(words[i]) || isCmd(words[i]) || isPowershell(words[i]) || (programs?.has(i) && isStart(words[i])) || (Object.hasOwn(RUNNERS, name) && (RUNNERS[name] === null || later.has(name))) || sourcesInput(words, i)) at = i;
     for (const [runner, option] of RUNNER_OPTIONS) if (option.test(words[i])) later.add(runner);
   }
   return at;
@@ -103,8 +126,7 @@ export function passesOn(words: string[]): boolean {
   const program = findPrograms(words)[0];
   if (program === undefined) return false;
   const name = programName(program);
-  if (name === 'tee') return true;
-  if (name !== 'cat') return false;
+  if (name !== 'cat') return name === 'tee';
   const at = words.indexOf(program, skipPrefix(words, 0));
   return at !== -1 && words.slice(at + 1).every((word) => word.startsWith('-'));
 }
@@ -142,10 +164,7 @@ export function xargsUsesNull(words: string[]): boolean {
       index += inline ? 1 : 2;
       continue;
     }
-    if (word.startsWith('--')) {
-      index += LAUNCHERS.xargs.options.includes(word) ? 2 : 1;
-      continue;
-    }
+    if (word.startsWith('--')) { index += LAUNCHERS.xargs.options.includes(word) ? 2 : 1; continue; }
     let valued = false;
     for (let letter = 1; letter < word.length; letter++) {
       if (word[letter] === '0') return true;
@@ -175,7 +194,6 @@ export function xargsInput(words: string[], text: string): string {
   const split = xargsUsesNull(words) ? text.replace(PRINTF_NULL, ' ').replace(/\0/g, ' ') : text;
   return split.replace(/\s+/g, ' ');
 }
-
 
 // What a command prints, as the command it pipes into reads it: for printf, its format
 // filled in (see printfText); for any other, its words after the program, as echo prints
@@ -208,18 +226,11 @@ function printfText(args: string[]): string {
   let isSimple = true;
   for (let position = 0; position < format.length && isSimple; position++) {
     const next = format[position + 1] ?? '';
-    if (format[position] === '%' && (next === 's' || next === 'b')) {
-      conversions.push(next);
-      texts.push('');
-      position++;
-    } else if (format[position] === '%' && next === '%') {
-      texts[texts.length - 1] += '%';
-      position++;
-    } else if (format[position] === '%') isSimple = false;
-    else if (format[position] === '\\') {
-      texts[texts.length - 1] += printfEscape(next);
-      position++;
-    } else texts[texts.length - 1] += format[position];
+    if (format[position] === '%' && (next === 's' || next === 'b')) { conversions.push(next); texts.push(''); position++; }
+    else if (format[position] === '%' && next === '%') { texts[texts.length - 1] += '%'; position++; }
+    else if (format[position] === '%') isSimple = false;
+    else if (format[position] === '\\') { texts[texts.length - 1] += printfEscape(next); position++; }
+    else texts[texts.length - 1] += format[position];
   }
   const repeats = conversions.length === 0 ? 1 : Math.max(1, Math.ceil(values.length / conversions.length));
   if (!isSimple || (repeats - 1) * format.length > MAX_PRINTF_REPEATS) {
@@ -245,10 +256,7 @@ function printfText(args: string[]): string {
 // What printf prints for the escape \<letter>: a line end for n, a tab for t, one \ for \,
 // and for any other, both characters as written.
 function printfEscape(letter: string): string {
-  if (letter === 'n') return '\n';
-  if (letter === 't') return '\t';
-  if (letter === '\\') return '\\';
-  return `\\${letter}`;
+  return letter === 'n' ? '\n' : letter === 't' ? '\t' : letter === '\\' ? '\\' : `\\${letter}`;
 }
 
 // ssh options that take a value, in the same word (-p22) or the next (-p 22).
@@ -260,12 +268,15 @@ const FLOCK_VALUE_OPTIONS = 'wE';
 // ssh runs the words after its options and the host (`ssh -p 22 host 'x'`), and flock the
 // string after -c (`flock f -c 'x'`) or the command after its file (`flock f x`).
 export function runString(words: string[], at: number): string {
-  const name = base(words[at]);
+  const name = programName(words[at]);
   if (name === 'ssh') return words.slice(sshCommand(words, at + 1)).join(' ');
   if (name === 'flock') return flockCommand(words, at + 1);
   if (name === 'env') return envCommand(words, at + 1) ?? words.slice(at + 1).join(' ');
-  if (isCmd(words[at])) return cmdCommand(words, at + 1);
-  return words.slice(at + 1).join(' ');
+  if (isCmd(words[at]) || isStart(words[at])) return cmdCommand(words, at + 1, isStart(words[at]));
+  // `wsl.exe --exec=git push` joins the program to its option.
+  if (name === 'wsl') return words.slice(at + 1).join(' ').replace(/^(?:.*? )?--exec=/s, '');
+  // PowerShell words the guard can't place are all read.
+  return ((isPowershell(words[at]) && powershellWords(words, at + 1)) || words.slice(at + 1)).join(' ');
 }
 
 // The command `env -S` runs: its split string, then the words after it
@@ -308,10 +319,7 @@ function flockCommand(words: string[], index: number): string {
       for (let letter = 1; letter < word.length; letter++) {
         const rest = word.slice(letter + 1);
         if (word[letter] === 'c') return rest || (words[index + 1] ?? '');
-        if (FLOCK_VALUE_OPTIONS.includes(word[letter])) {
-          if (!rest) index++;
-          break;
-        }
+        if (FLOCK_VALUE_OPTIONS.includes(word[letter])) { if (!rest) index++; break; }
       }
     } else if (!file) file = true;
     else return words.slice(index).join(' ');
