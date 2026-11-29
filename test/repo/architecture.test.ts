@@ -1778,7 +1778,6 @@ const PATH_REGEX_WAIVERS: [path: string, count: number, reason: string, expires:
   ['commands/tidy/put-away.ts', 2, 'follow-up: Windows long paths and trailing separators in src/platform (#1242)', PATH_REGEX_EXPIRY],
   ['host/hosts.ts', 2, 'kept: splits a git remote address (user@host:path), not a file path', null],
   ['rules/config.ts', 1, 'kept: refuses a block entry that holds any separator, a name check', null],
-  ['rules/guards/bash/read/words.ts', 1, 'kept: isGit reads the program name after the last separator', null],
   ['rules/guards/commands/lose-work.ts', 5, 'follow-up: a path parts helper for the part scans (#1242)', PATH_REGEX_EXPIRY],
   ['rules/guards/commands/no-wipe.ts', 14, 'follow-up: no-wipe rm targets onto readPath (#1242)', PATH_REGEX_EXPIRY],
   ['rules/guards/commands/token.ts', 2, 'kept: the credential file name at the end of any path, a name check', null],

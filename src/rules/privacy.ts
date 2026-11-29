@@ -22,6 +22,7 @@ import { findEnvironmentValues, findLineIgnores, findSecretHits, type IgnoreDire
 import { configHomeIn, configHomeOf, configHomeShown, envFolder, folderIn, folderOf, gluedHomes, homeIn, homeOf, isPersonFolder, NO_HOME, systemHome, useRealHome, withHome } from './privacy/home.ts';
 import { loadMarks, loadWrittenMarks, marksFile, marksFiles, marksTexts, writtenMarksOnly } from './privacy/marks.ts';
 import { GLOBAL_VALUES, postKind, unreadPost } from './privacy/posts.ts';
+import { programName } from './guards/bash/read/words.ts';
 
 export { configHomeIn, configHomeOf, configHomeShown, envFolder, folderIn, folderOf, gluedHomes, homeIn, homeOf, NO_HOME, systemHome, useRealHome, withHome, loadMarks, loadWrittenMarks, marksFile, marksFiles, writtenMarksOnly };
 
@@ -1449,7 +1450,6 @@ const MUTATION = /^\s*(?:#[^\n]*\n\s*)*mutation\b/;
 // The largest file the guard reads.
 const MAX_FILE_BYTES = 1024 * 1024;
 
-const programName = (word: string) => word.slice(Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1).replace(/\.exe$/i, '');
 const isYokoten = (name: string) => /^yokoten(\.ts|\.js)?$/.test(name);
 
 /**

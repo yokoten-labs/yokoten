@@ -1,6 +1,6 @@
 import { finding, type Finding } from '../../text/message.ts';
 import { hostTokenReveal } from '../worker/config-command.ts';
-import { isGit, GIT_VALUE_OPTIONS, withoutShellRedirects, programName } from '../bash/read/words.ts';
+import { findGitWords, GIT_VALUE_OPTIONS, withoutShellRedirects, programName } from '../bash/read/words.ts';
 import { plainArgs } from '../lead-only/targets.ts';
 
 // itself (#659, #668). No agent needs to see it, since gh and `yokoten bot` use it without
@@ -24,7 +24,7 @@ const WINDOWS_VARIABLE = new RegExp(String.raw`\$env:(?:${TOKEN_NAMES})(?!\w)|%(
 const TOKEN_NAME = new RegExp(String.raw`(?<!\w)(?:${TOKEN_NAMES})(?!\w)`);
 // Programs that run the code they are given, or print a variable by name: `process.env.GH_TOKEN`
 // in `node -e` reads the token. A shell is left out: the guard reads `bash -c` text as commands.
-const READS_ENV = /^(python[\d.]*|node|nodejs|deno|bun|tsx|ts-node|perl|ruby|php|lua|osascript|pwsh|powershell|printenv|awk|gawk|mawk|jq|Rscript|tclsh|java)$/;
+const READS_ENV = /^(python[\d.]*|node|nodejs|deno|bun|tsx|ts-node|perl|ruby|php|lua|osascript|pwsh|powershell|printenv|awk|gawk|mawk|jq|rscript|tclsh|java)$/;
 // Git prints the Authorization header in a trace only when this is turned off.
 const TRACE_UNREDACTED = /(?<!\w)GIT_TRACE_REDACT=(?!["']?(?:1|true|yes|on)(?:["'\s;&|)]|$))/i;
 // Git settings in the environment: they reach the bot's git, which keeps the variables it is given.
@@ -78,21 +78,19 @@ export function checkTokenUse(command: string, commands: string[][]): Finding | 
 
 /** The system's password stores and git's credential helpers, asked for a password. */
 function checkCredentialStores(words: string[], names: string[]): Finding | null {
-  const at = (name: string) => names.indexOf(name);
-  const security = at('security');
-  if (security !== -1 && /^find-(internet|generic)-password$/.test(words[security + 1] ?? '') && words.some((word) => /^-[a-zA-Z]*[wg]$/.test(word))) {
+  // The word after each word of that name: a folder named `Security` earlier must not hide the program.
+  const after = (program: string) => words.filter((_, index) => names[index - 1] === program);
+  if (after('security').some((word) => /^find-(internet|generic)-password$/.test(word)) && words.some((word) => /^-[a-zA-Z]*[wg]$/.test(word))) {
     return shows('`security find-…-password -w` prints a password from the keychain, where gh may keep its token');
   }
-  const secretTool = at('secret-tool');
-  if (secretTool !== -1 && words[secretTool + 1] === 'lookup') return shows('`secret-tool lookup` prints a password from the keyring, where gh may keep its token');
+  if (after('secret-tool').includes('lookup')) return shows('`secret-tool lookup` prints a password from the keyring, where gh may keep its token');
   if (names.some((name) => name.startsWith('git-credential')) && words.includes('get')) return shows('a git credential helper with `get` prints the password it keeps, which may be gh\'s token');
   return null;
 }
 
 /** git: a credential read, a credential helper set with `-c`, and any setting given to the bot's git. */
-function checkTokenGit(words: string[]): Finding | null {
-  const at = words.findIndex(isGit);
-  if (at === -1) return null;
+const checkTokenGit = (words: string[]) => findGitWords(words).reduce<Finding | null>((found, at) => found ?? checkTokenGitAt(words, at), null);
+function checkTokenGitAt(words: string[], at: number): Finding | null {
   const args = withoutShellRedirects(words, at + 1);
   const keys = gitSettings(args);
   if (at === botAt(words) && keys.length) return shows(`\`-c ${keys[0]}\` on the bot's git can run a program where the bot's token is`, BOT_FIX);

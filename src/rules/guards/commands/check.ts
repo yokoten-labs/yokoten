@@ -8,7 +8,7 @@ import { markFinding, checkWorkerWrites, checkUnmarkedWork } from '../worker/mar
 import { checkWorkerBox, checkLeadWorktreeCd } from '../worker/box.ts';
 import { checkWorkerPointers, hostRunRemoval, hostSettingsWrite, hostAlias, hostHiddenCommand, hostWorkflowOff, hostApiPublishes } from '../worker/config-command.ts';
 import { sends, checkWorkerSends, checkWorkerUnmark, checkWorkerRoleClear } from '../worker/sends.ts';
-import { base, isGit, GIT_VALUE_OPTIONS, commandPlace, placedPath, resolvedFrom, unquotedRedirects, withoutShellRedirects, LAUNCHERS, programName, splitString, MAX_PROGRAMS, findPrograms, findProgramPlaces } from '../bash/read/words.ts';
+import { base, findGitWords, exactName, GIT_VALUE_OPTIONS, commandPlace, placedPath, resolvedFrom, unquotedRedirects, withoutShellRedirects, LAUNCHERS, programName, splitString, MAX_PROGRAMS, findPrograms, findProgramPlaces } from '../bash/read/words.ts';
 import { aliasFinding, checkShellAlias, checkRemoveGit, deleteBranchFinding, findDeletedBranches, findPushedDeletes, findDeletedRef, tagToUpdate, isDefaultBranch, checkPipeToShell, checkGitLoseWork, isGitLongOption, checkDownloadRunner, findHardResetLoss, HARD_RESET_FIX, HARD_RESET_UNSURE, PLAIN_FOLDER } from './lose-work.ts';
 import { checkHooksSettings, checkHooksEnvironment, checkGitConfigEnvironment, checkGitSetupWrites, checkHomeSetting, checkWorkerRealHome } from '../hooks/settings.ts';
 import { CONFIG_READS, checkConfig, gitAnswers, readGit, setsFollowTags } from '../hooks/read.ts';
@@ -16,7 +16,7 @@ import { heredocPost, plainBreak, writeRisk, withoutStdin, tildesPlain, isUnsure
 import { checkLeadOnlyWrites } from '../lead-only/writes.ts';
 import { guardSettingsWrite, workerSettingsRefusal } from '../lead-only/owner.ts';
 import { fileRules, plainArgs, type FileRules } from '../lead-only/targets.ts';
-import { withBudget } from '../bash/read/run.ts';
+import { spend, withBudget } from '../bash/read/run.ts';
 import { commandWords } from '../bash/read/read.ts';
 import { checkTokenUse } from './token.ts';
 import { checkCommitPrivacy } from './commit-privacy.ts';
@@ -300,7 +300,7 @@ function movesRepo(words: string[]): boolean {
     if (moved === true) return true;
     readTo[name] = moved;
   }
-  return findPrograms(words).some((program) => MOVERS.has(programName(program)));
+  return findPrograms(words).some((program) => MOVERS.has(exactName(program)));
 }
 
 // `env -C dir`, `env --chdir=dir` (or cut short, `--ch`), `env -iC dir`, `sudo -D dir`,
@@ -480,9 +480,8 @@ function gitDirectoryOf(words: string[], start: number, from: string | null): { 
 // setting; a push still reads its tags from the folder the cd went to (#1015).
 // `isLaunched`: an `env -C` named `folder`, so a push reads its tags there, or is unknown (#1377).
 // `isAlone`: this git call is the whole command, so no other part changes the repo first (#1379).
-function checkGit(words: string[], { env, config, cwd, folder = cwd, isLaunched = false, rules, isAlone = false }: { env: Env; config?: Pick<Config, 'commands'>; cwd: string | null; folder?: string | null; isLaunched?: boolean; rules?: FileRules; isAlone?: boolean }): Finding | null {
-  const start = words.findIndex(isGit);
-  if (start === -1) return null;
+const checkGit = (words: string[], options: Parameters<typeof checkGitAt>[2]) => findGitWords(words).reduce<Finding | null>((found, start) => found ?? checkGitAt(words, start, options), null);
+function checkGitAt(words: string[], start: number, { env, config, cwd, folder = cwd, isLaunched = false, rules, isAlone = false }: { env: Env; config?: Pick<Config, 'commands'>; cwd: string | null; folder?: string | null; isLaunched?: boolean; rules?: FileRules; isAlone?: boolean }): Finding | null {
   const settings: string[] = [];
   const fromEnvironment: string[] = []; // --config-env name=VARIABLE
   const here = gitDirectoryOf(words, start, cwd);
@@ -657,7 +656,8 @@ const RELEASE_SCRIPT = /(publish|release|deploy|ship|upload)/i;
 const RELEASE_TOOLS = new Set(['publish', 'semantic-release', 'release-it', 'np']);
 // A tool's name without a version: `semantic-release@latest` runs `semantic-release`, and
 // `release-it@1.2.3` runs `release-it` (#865).
-const toolName = (word: string) => base(word).replace(/\.(exe|cmd)$/i, '').replace(/@.*$/, '');
+const commandName = (word: string) => programName(word).replace(/\.cmd$/, '');
+const toolName = (word: string) => commandName(word).replace(/@.*$/, '');
 // The words a boolean flag reads as false. npm reads `--dry-run false` as dry-run off and
 // then publishes (#865).
 const FALSE_WORDS = new Set(['false', '0', 'no', 'off']);
@@ -691,14 +691,17 @@ function npmSubcommandAt(args: string[], name: string): number {
   return -1;
 }
 
-function checkPublish(words: string[], env: Env): Finding | null {
+// Each word that may start a tool is read, so no decoy named like one, before or after it, hides it (#1396).
+function checkPublish(words: string[], env: Env, from = 0): Finding | null {
   if (env.YOKOTEN_RELEASE_APPROVAL) return null;
   // `--help` prints help instead of publishing for a direct tool. It does not save a
   // script: `npm run release --help` still runs the release script.
   const help = words.includes('--help');
+  let next = words.length; // where another reading starts: past the first word this one took
   const after = (names: string[]) => {
-    const i = words.findIndex((w) => names.includes(base(w).replace(/\.(exe|cmd)$/i, '')));
-    return i === -1 ? [] : words.slice(i + 1);
+    const at = words.findIndex((word, index) => index >= from && names.includes(commandName(word)));
+    if (at !== -1) next = Math.min(next, at + 1);
+    return at === -1 ? [] : words.slice(at + 1);
   };
   // The words that start a tool after a package runner: `npx <tool>` runs it, and so does
   // `npm exec <tool>` or `pnpm dlx <tool>`. `npm install <tool>` only installs it (#865).
@@ -757,9 +760,9 @@ function checkPublish(words: string[], env: Env): Finding | null {
   // as the subcommand counts: in `npm view yokoten version` it is a field (#1123, #1034).
   // Every npm or pnpm word starts a reading, not just the first: `npm exec -- npm version
   // patch` runs the inner one, and so does `npm x` or `pnpm dlx`.
-  if (!help) {
+  if (!help && !from) {
     for (const [at, word] of words.entries()) {
-      if (!['npm', 'pnpm'].includes(base(word).replace(/\.(exe|cmd)$/i, ''))) continue;
+      if (!['npm', 'pnpm'].includes(commandName(word))) continue;
       const npm = words.slice(at + 1);
       // npm's own alias table runs `npm verison` as `npm version` (cmd-list.js), so the typo counts too.
       const version = Math.max(npmSubcommandAt(npm, 'version'), npmSubcommandAt(npm, 'verison'));
@@ -796,7 +799,9 @@ function checkPublish(words: string[], env: Env): Finding | null {
     const module = python.indexOf('-m');
     if (module !== -1 && python[module + 1] === 'twine' && python.slice(module + 2).includes('upload')) return release('this publishes a package');
   }
-  return null;
+  if (next === words.length) return null;
+  spend(words.length); // the first reading is the usual one; only a further one costs
+  return checkPublish(words, env, next);
 }
 
 // What a gh command posts (#391). The title of an issue or a pull request gets the title
@@ -818,7 +823,7 @@ function checkPosted(
   // owner releases, not "use the bot" (#1104).
   if (leak && unreadPost(gh.args)) return checkPublish(words, env) ?? leak;
   if (leak || !titles) return leak;
-  const [title] = checkCommandTitle([words[at], ...gh.args], config ?? {});
+  const [title] = checkCommandTitle(['gh', ...gh.args], config ?? {}); // `words[at]` is gh in any case
   return title ?? null;
 }
 
@@ -859,7 +864,7 @@ function checkBlocked(words: string[], blockList: Record<string, string>): Findi
   if (programs.length > MAX_PROGRAMS && Object.keys(blockList).length > 0) {
     return finding('unreadable-command', `yokoten could not read this command: it runs more than ${MAX_PROGRAMS} programs`, 'split it into simpler commands, one per call');
   }
-  const name = programs.map(programName).find((program) => Object.hasOwn(blockList, program));
+  const name = programs.map(programName).map((program) => Object.keys(blockList).find((blocked) => blocked.toLowerCase() === program)).find((blocked) => blocked !== undefined);
   if (name === undefined) return null;
   const reason = blockList[name].trim().replace(/\.+$/, '');
   return finding('blocked-command', `\`${name}\` is blocked in this project`, 'use the project\'s own stack instead; yokoten.json "commands.block" lists what is blocked', { why: reason });

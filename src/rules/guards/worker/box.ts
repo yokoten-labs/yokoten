@@ -8,7 +8,7 @@ import { gitLinkAbove, hasWorkerMark, FIND_WRITES } from './mark.ts';
 import { folderAfter } from '../bash/body.ts';
 import { commandWords } from '../bash/read/read.ts';
 import { onlyReads, symlinkTargetReach, configReach } from './config-command.ts';
-import { isGit, isAssignment, withoutShellRedirects, realPath, commandPlace, KEYWORDS, HEADS, LAUNCHERS, FIND_ACTIONS, REDIRECT, redirectLength, programName, findPrograms } from '../bash/read/words.ts';
+import { isGit, isAssignment, withoutShellRedirects, realPath, commandPlace, KEYWORDS, HEADS, LAUNCHERS, FIND_ACTIONS, REDIRECT, redirectLength, programName, exactName, findPrograms } from '../bash/read/words.ts';
 import { plainArgs } from '../lead-only/targets.ts';
 
 // ---- The worker's box (#591) ----
@@ -220,7 +220,8 @@ export function checkWorkerBox(command: string, commands: string[][], { cwd, env
       from = at + 1;
       const name = programName(program);
       const args = withoutShellRedirects(words, at + 1);
-      if (FOLDER_MOVERS.has(name)) {
+      // `CD`, or a cd after `BUILTIN`, moves no shell, so the guard keeps the folder it had (#1396).
+      if (FOLDER_MOVERS.has(exactName(program)) && words.slice(0, at).every((word) => isAssignment(word) || !Object.hasOwn(LAUNCHERS, programName(word)) || exactName(word) === programName(word))) {
         // pushd and popd keep a stack of folders the guard does not follow; cd does the same job.
         if (name !== 'cd') return boxFinding(`a worker can't use ${name}, whose folder stack yokoten does not follow; run cd on its own`);
         if (args.some((arg) => /^-[LP]*P[LP]*$/.test(arg))) return boxFinding("a worker's cd may not use -P, which follows a link before a later ..; run cd without it");

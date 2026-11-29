@@ -56,7 +56,7 @@ export function braceForms(pattern: string, depth: number): string[] {
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 export const base = (word: string) => word.slice(Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1);
-export const isGit = (word: string) => /(^|[/\\])git(\.exe)?$/.test(word);
+export const isGit = (word: string) => programName(word) === 'git';
 // Git options that take the next word as their value.
 export const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--config-env', '--git-dir', '--work-tree', '--namespace', '--attr-source']);
 // `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=x git commit` does
@@ -88,8 +88,6 @@ export function withoutShellRedirects(words: string[], from: number): string[] {
   return kept;
 }
 
-// `git config` options that take the next word as their value.
-
 // Whether a line may end the script, or hand it to a heredoc, before a later line runs.
 // `exit 1` and `|| exit $?` stop the commit, so they do not count.
 export function leaves(line: string): boolean {
@@ -97,9 +95,6 @@ export function leaves(line: string): boolean {
   const rest = line.replace(/\|\|\s*(?:exit|return)\s+\$\?/g, '').replace(/(?<![\w.-])(?:exit|return)\s+[1-9]\d*(?![\w$])/g, '');
   return /(?<![\w.-])(?:exec|exit|return)(?![\w.-])/.test(rest);
 }
-
-// The script's command lines, as the shell reads them: a \ before a line end joins the
-// lines, a quote stays open across lines, a comment is dropped, and a line after one that
 
 // ---- Where the command's paths are read (#1015) ----
 //
@@ -230,8 +225,21 @@ export function skipPrefix(words: string[], index: number, limit = words.length)
   return index;
 }
 
-/** A program's name: no folder and no .exe. */
-export const programName = (word: string) => base(word).replace(/\.exe$/i, '');
+/** A program's name as written: no folder and no .exe. For a rule that allows by name: `CD` is not the builtin `cd`. */
+export const exactName = (word: string) => base(word).replace(/\.exe$/i, '');
+/** The name in lower case, for a rule that refuses: Windows and macOS run a program in any case (#1396). */
+export const programName = (word: string) => exactName(word).toLowerCase();
+
+// The words a git rule reads from. A command that plainly runs git has that one: the rest are git's own words.
+// Else every word that may be git, so no decoy named `git` hides one; `sudo -R git GIT push` is not plain.
+export function findGitWords(words: string[]): number[] {
+  const found = words.flatMap((word, at) => (isGit(word) ? [at] : []));
+  if (found.length < 2) return found;
+  const program = findProgramPlaces(words)[0]?.index ?? -1;
+  if (program >= 0 && isGit(words[program]) && !isGit(words[program + 1] ?? '')) return [program];
+  spend(found.length * words.length);
+  return found;
+}
 
 // The string `env -S` splits into a command, from the option at `index`, or undefined.
 // A long option may be cut short, as getopt allows: `--split`, `--s`.
