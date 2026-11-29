@@ -25,8 +25,8 @@ the next review found the next gap.
 
 ## Decision
 
-1. **A worker does not start PowerShell.** The guard refuses `powershell`, `pwsh` and
-   `pwsh-preview` (with or without `.exe`) for a worker in any form: `-Command`, free words,
+1. **A worker does not start PowerShell.** The guard refuses `powershell`, `powershell_ise`,
+   `pwsh` and `pwsh-preview` (with or without `.exe`) for a worker in any form: `-Command`, free words,
    `-File`, standard input, `-EncodedCommand`. It also refuses them behind `cmd /c`, `start`,
    `wsl.exe` or `env`. The refusal says to use bash, or to ask the lead.
 2. **The guard still reads cmd's `start` and `wsl.exe --exec=x`.** `start` runs the words after
