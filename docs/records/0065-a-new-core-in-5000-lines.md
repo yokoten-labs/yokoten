@@ -1,6 +1,6 @@
 # 0065 A new core in 5,000 lines
 
-Status: accepted (point 1); proposed (points P1 to P8, see "How to read this record")
+Status: accepted. Point 1 was chosen by the owner; P1 to P8 are accepted by his approval of this record's pull request (see "How to read this record")
 Date: 2026-11-29 (UTC)
 
 ## Context
@@ -14,7 +14,8 @@ The numbers on 2026-11-29, read on `main` at `e0f377da`:
 - yokoten's own size rule counts 71,895 lines. The cap in `yokoten.json` is 71,900.
 - `src/` has 62,454 lines and `bin/` has 427. The site has 5,384, the scripts 2,732 and
   the CI code 799. The tests have 58,199.
-- Of `src/` and `bin/`, 14,162 lines are comments. Without them 44,049 lines of code remain.
+- `src/` and `bin/` together are 62,881 lines: 44,049 of code, 14,162 of comments and
+  4,670 blank.
 - `bin/main.ts` runs 31 commands.
 - The guard and its hook are 12,398 lines. The nine runtime adapters are 4,824.
 
@@ -40,8 +41,8 @@ The owner chose point 1 on 2026-11-29: "同意重写" (he agrees to the rewrite)
 
 He did not answer on the other choices. They are the lead's proposals, marked **P1** to
 **P8**. His approval of the pull request that adds this record accepts each one still in
-it. To refuse one, strike its row; the rest stand. A struck row keeps the state named in
-its last column.
+it. To refuse one, he names it before the merge: its row moves to a "Struck" list after
+the table, and the state named in its last column holds. The rest stand.
 
 ## Decision
 
@@ -55,10 +56,10 @@ its last column.
 | | Choice | Why | If struck |
 |---|---|---|---|
 | **P1** | The budget is 4,400 lines for `src/` and `bin/`, and 600 for scripts and CI code. The table below splits it. | The size rule counts all of them. | The lead proposes a new split; the total stays 5,000. |
-| **P2** | Six commands: `yokoten`, `hook`, `check`, `doctor`, `uninstall`, and `help` with `version`. The list is closed. | One product needs no more. This replaces the 12 slots of record [0057](0057-command-budget.md). | Record 0057's budget stands. |
+| **P2** | Six commands: `yokoten`, `hook`, `check`, `doctor`, `uninstall`, and `help` with `version`. The list is closed. Plain `yokoten` does what `install` and `init` do today: it sets up what is missing on the machine and in the project. There is no separate `install` or `init` command. | One product needs no more. This replaces the 12 slots of record [0057](0057-command-budget.md). | Record 0057's budget stands. |
 | **P3** | The old code stays on a branch named `0.2` and takes safety fixes only. The team's own pipeline runs yokoten from `0.2`. | The bot and the merge gate keep working while `main` shrinks. | The old code is kept only in the history and the `v0.2.1` tag. |
 | **P4** | The bot, the merge gate, the PR and issue rules, the desk, the kanban and `tidy` leave `main`. None gets a repository now. One is built again, small, only when the team misses it. | A new repository of the owner's has the same cap, so moving lines removes none. This narrows point 8 of record 0061. | Point 8 of record 0061 stands: they move to a repository of their own. |
-| **P5** | The site moves to a repository of its own, under its own cap. | It is 5,384 counted lines, more than the whole budget. This replaces record [0055](0055-site-in-web-folder.md). | The site stays in `web/` and `size.exempt` names it. |
+| **P5** | The site moves to a repository of its own, under its own cap. | It is 5,384 counted lines, more than the whole budget. Unlike the process tools in P4, the site is a product of its own that people use today, so it keeps working in its own repository. That repository has the same 5,000 cap, so the site needs a cut of about 400 lines when it moves. This replaces record [0055](0055-site-in-web-folder.md). | The site stays in `web/` and `size.exempt` names it. |
 | **P6** | Four runtimes: Claude Code, Grok, Muse and OpenCode. Muse and OpenCode run behind the fence. | See "Runtimes" below. | The owner names the four. |
 | **P7** | Native Windows support goes with the new core, not after the review of 2026-12-20. | The budget has no room for tables per system. This moves point 6 of record 0061 forward. | The budget is cut again with Windows in it. |
 | **P8** | Pull request #1402 is the last guard fix for a shell form. Issues #1397, #1400 and #1401 close with a pointer to record 0061, point 3. | The owner approved #1402 on 2026-11-29. The code it changes is not in the new core. | Each issue is judged on its own. |
@@ -148,11 +149,12 @@ These follow from point 1 and from records 0061 and 0062.
 
 ## Options not taken
 
-- **Cut in place,** as record 0061 said. It ends near 40,000 lines, and the count rose
+- **Cut in place,** as record 0061 said. About 43,500 lines remain after the whole parts
+  go, and near 40,000 with a writing pass on top. The count rose
   while it was the rule.
 - **Split into several repositories.** Each is the owner's and has the same cap. The
   lines move and none goes.
-- **Change only the writing.** Without one comment, 44,049 lines remain. 3,956 lines are
+- **Change only the writing.** Without one comment or blank line, 44,049 lines remain. 3,956 lines are
   already longer than 120 characters.
 - **Another language.** It does not cut the scope, and `npx` needs Node.
 
