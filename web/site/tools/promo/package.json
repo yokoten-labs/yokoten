@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@remotion/cli": "^4.0.538",
+    "@remotion/cli": "^4.0.546",
     "@remotion/paths": "^4.0.538",
     "@types/react": "^19.3.0",
     "react": "^19.3.1",
