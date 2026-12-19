@@ -1,6 +1,6 @@
 # 0061 The public yokoten is the safety net only
 
-Status: accepted; read with [0062](0062-the-gate-and-the-hard-lines.md)
+Status: accepted; read with [0062](0062-the-gate-and-the-hard-lines.md); point 10 replaced by [0065](0065-a-new-core-in-5000-lines.md)
 Date: 2026-11-11 (UTC)
 
 ## Context
