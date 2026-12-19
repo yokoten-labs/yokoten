@@ -1765,7 +1765,8 @@ test('platform: no new process.platform read outside the list, and the list only
 // (`\/[a-z]`), `cygdrive`, a UNC start (`^\\\\`, `startsWith('\\\\')`), or a class that holds
 // both `/` and `\`. The files below keep theirs. A `follow-up:` waiver names the area that
 // moves onto the reader and expires; a `kept:` one reads no path (a name or text check).
-const PATH_REGEX_EXPIRY = '2026-11-30';
+// Renewed on 2026-12-19: #1242 is closed as not planned, and a new core that replaces this code is proposed (#1404).
+const PATH_REGEX_EXPIRY = '2027-03-31';
 const PATH_REGEX_WAIVERS: [path: string, count: number, reason: string, expires: string | null][] = [
   ['agents/copilot.ts', 1, 'follow-up: Windows long paths and trailing separators in src/platform (#1242), for withoutTrailing', PATH_REGEX_EXPIRY],
   ['agents/copilot.ts', 2, 'kept: two startsWith(\'//\') tests that skip comment lines, not a path', null],
